@@ -17,6 +17,9 @@ final class UiUtil {
                 : WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES;
         a.getWindow().setAttributes(lp);
         if (Build.VERSION.SDK_INT >= 30) {
+            // The decor view must exist before asking for the insets
+            // controller, otherwise Android 11+ throws a NullPointerException.
+            a.getWindow().getDecorView();
             a.getWindow().setDecorFitsSystemWindows(false);
             WindowInsetsController c = a.getWindow().getInsetsController();
             if (c != null) {

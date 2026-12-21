@@ -17,7 +17,6 @@ public class MenuActivity extends Activity {
     @Override
     protected void onCreate(Bundle b) {
         super.onCreate(b);
-        UiUtil.goFullscreen(this);
         Engine engine = Engine.get(this);
 
         LinearLayout l = new LinearLayout(this);
@@ -53,6 +52,12 @@ public class MenuActivity extends Activity {
             cm.setPrimaryClip(ClipData.newPlainText("Sodioid log", engine.logText()));
             Toast.makeText(this, "Log copied", Toast.LENGTH_SHORT).show();
         }));
+        l.addView(button("Copy last crash report", () -> {
+            String c = CrashLog.peekLast(this);
+            ClipboardManager cm = (ClipboardManager) getSystemService(CLIPBOARD_SERVICE);
+            cm.setPrimaryClip(ClipData.newPlainText("Sodioid crash", c == null ? "no crash recorded" : c));
+            Toast.makeText(this, c == null ? "No crash recorded" : "Crash report copied", Toast.LENGTH_SHORT).show();
+        }));
         l.addView(button("Share boot log", () -> {
             Intent i = new Intent(Intent.ACTION_SEND);
             i.setType("text/plain");
@@ -67,6 +72,7 @@ public class MenuActivity extends Activity {
                 + "optional Google Play, sensors.");
         l.addView(soon);
         setContentView(l);
+        UiUtil.goFullscreen(this);
     }
 
     private Button button(String text, Runnable r) {

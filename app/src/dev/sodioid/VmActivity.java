@@ -23,11 +23,20 @@ public class VmActivity extends Activity implements Engine.Listener {
     private TextView status;
     private ScrollView scroll;
     private Engine engine;
+    private boolean crashScreen;
 
     @Override
     protected void onCreate(Bundle b) {
         super.onCreate(b);
-        UiUtil.goFullscreen(this);
+
+        // If the app crashed last time, show only the error on a screen that
+        // uses nothing that could have caused it. Next launch boots normally.
+        String crash = CrashLog.takeLast(this);
+        if (crash != null) {
+            crashScreen = true;
+            showCrash(crash);
+            return;
+        }
 
         FrameLayout root = new FrameLayout(this);
         root.setBackgroundColor(Color.BLACK);
@@ -48,6 +57,7 @@ public class VmActivity extends Activity implements Engine.Listener {
         FrameLayout.LayoutParams sp = new FrameLayout.LayoutParams(-1, -2, android.view.Gravity.BOTTOM);
         root.addView(status, sp);
         setContentView(root);
+        UiUtil.goFullscreen(this);
 
         // Keep text out from under the camera cutout; the window itself
         // still covers it (the guest display will use the full area).
@@ -61,9 +71,35 @@ public class VmActivity extends Activity implements Engine.Listener {
         engine = Engine.get(this);
     }
 
+    private void showCrash(String crash) {
+        android.widget.LinearLayout l = new android.widget.LinearLayout(this);
+        l.setOrientation(android.widget.LinearLayout.VERTICAL);
+        l.setPadding(32, 160, 32, 32);
+        android.widget.Button copy = new android.widget.Button(this);
+        copy.setText("Copy crash report");
+        copy.setOnClickListener(v -> {
+            android.content.ClipboardManager cm =
+                    (android.content.ClipboardManager) getSystemService(CLIPBOARD_SERVICE);
+            cm.setPrimaryClip(android.content.ClipData.newPlainText("Sodioid crash", crash));
+            android.widget.Toast.makeText(this, "Copied. Open Sodioid again to retry.",
+                    android.widget.Toast.LENGTH_LONG).show();
+        });
+        l.addView(copy);
+        TextView t = new TextView(this);
+        t.setTypeface(Typeface.MONOSPACE);
+        t.setTextSize(10);
+        t.setTextIsSelectable(true);
+        t.setText("Sodioid crashed last time. Send this to get it fixed:\n\n" + crash);
+        ScrollView s = new ScrollView(this);
+        s.addView(t);
+        l.addView(s);
+        setContentView(l);
+    }
+
     @Override
     protected void onResume() {
         super.onResume();
+        if (crashScreen) return;
         UiUtil.goFullscreen(this);
         engine.addListener(this);
         console.setText(engine.logText());
@@ -80,7 +116,7 @@ public class VmActivity extends Activity implements Engine.Listener {
 
     @Override
     protected void onPause() {
-        engine.removeListener(this);
+        if (engine != null) engine.removeListener(this);
         super.onPause();
     }
 
