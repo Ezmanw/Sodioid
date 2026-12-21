@@ -300,7 +300,7 @@ public final class Engine {
             note("Android started SurfaceFlinger (the display system).");
         else if (l.contains("sys.boot_completed=1"))
             note("Android FINISHED BOOTING (sys.boot_completed=1).");
-        else if (l.contains("[gpu] Mesa") || l.contains("[gpu] EGL init failed") || l.contains("[gpu] last run:"))
+        else if (l.contains("[gpu] Mesa") || l.contains("[gpu] EGL init failed") || l.contains("[gpu] last run:") || l.contains("[gpu] GL as libepoxy"))
             note("GPU: " + l.substring(l.indexOf("[gpu]") + 6).trim());
         else if (l.contains("[gpu] virgl:") && l.contains("context error reported"))
             note("The GPU translator reported GL errors for an app's renderer (first: " + l.substring(l.indexOf("virgl:")).trim() + ").");
