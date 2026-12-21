@@ -224,6 +224,9 @@ public final class Engine {
 
     /** Recognise known failure lines and keep a plain-language explanation. */
     private void scan(String l) {
+        int ii = l.indexOf(" init: ");
+        if (ii >= 0 && !l.contains("InitFatalReboot") && !l.contains("init:   #") && !l.contains("Reboot ending"))
+            lastInit = l.substring(ii + 1).trim();
         if (l.contains("killed by signal 31"))
             note("A guest helper process was killed by SIGSYS: Android's app syscall filter blocked "
                     + "a system call the engine uses. The log line above it shows which process.");
@@ -251,6 +254,14 @@ public final class Engine {
         else if (l.contains("a32: ") && l.contains("32-bit ARM"))
             note("Android tried to run a 32-bit ARM program; this CPU has no 32-bit mode, so its 64-bit "
                     + "twin (or a no-op) ran instead. 32-bit-only apps can't run on this phone.");
+        else if (l.contains("InitFatalReboot") && lastInit != null)
+            note("Android init hit a fatal error and rebooted. Last init message: " + lastInit);
+        else if (l.contains("init: starting service 'zygote'"))
+            note("Android started zygote (the app runtime).");
+        else if (l.contains("init: starting service 'surfaceflinger'"))
+            note("Android started SurfaceFlinger (the display system).");
+        else if (l.contains("init: starting service 'bootanim'") || l.contains("sys.boot_completed=1"))
+            note("Android reached late boot: " + l.substring(l.indexOf("init: ") >= 0 ? l.indexOf("init: ") : 0).trim());
         else if (l.contains("Attempted to kill init"))
             note("Android's init process exited, which stops the whole guest. The init: lines above say why.");
         else if (l.contains("init: ") && (l.contains("Failed to mount") || l.contains("first stage mount")
@@ -270,6 +281,7 @@ public final class Engine {
             note("Guest self-test had failures; see the [guest] lines.");
     }
 
+    private String lastInit;
     private void note(String s) { if (!diag.contains(s)) diag.add(s); }
 
     private String diagnose(int code) {
