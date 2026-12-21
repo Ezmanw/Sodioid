@@ -146,15 +146,23 @@ public final class Engine {
             File gpuSock = new File(ctx.getCacheDir(), "gpu.sock");
             android.graphics.Point size = displaySize();
             // 3D crash guard: if the last 3D start never reported success, the
-            // app died in it, so run 2D this time.
+            // app died in it. After a crash in Mesa Zink use Android's GLES;
+            // after a crash in that too, use 2D.
             android.content.SharedPreferences pr = ctx.getSharedPreferences("sodioid", Context.MODE_PRIVATE);
-            boolean allow3d = !pr.getBoolean("gpu3d_pending", false);
-            if (!allow3d) {
-                emit("gpu: the previous 3D start crashed the app; using 2D this time");
-                note("The GPU's 3D renderer crashed the app on its last start, so this boot uses 2D. "
-                        + "Send the log; the next start tries 3D again.");
+            boolean pending = pr.getBoolean("gpu3d_pending", false);
+            String last = pr.getString("gpu3d_try", "mesa");
+            String mode = !pending ? "mesa" : last.equals("mesa") ? "gles" : "2d";
+            boolean allow3d = !mode.equals("2d");
+            if (pending) {
+                emit("gpu: the previous " + last + " 3D start crashed the app; using " + mode + " this time");
+                note("The GPU renderer (" + last + ") crashed the app on its last start, so this boot uses "
+                        + (mode.equals("gles") ? "Android's GLES instead" : "2D") + ". The [gpu] 'last run' lines say where it crashed.");
             }
-            pr.edit().putBoolean("gpu3d_pending", allow3d).commit();
+            try {
+                if (mode.equals("gles")) android.system.Os.setenv("SODIOID_GPU_GLES", "1", true);
+                else android.system.Os.unsetenv("SODIOID_GPU_GLES");
+            } catch (Exception ignored) { }
+            pr.edit().putBoolean("gpu3d_pending", allow3d).putString("gpu3d_try", mode).commit();
             int g = Gpu.nativeStart(this, gpuSock.getAbsolutePath(), size.x, size.y, allow3d);
             emit("gpu: backend " + (g == 0 ? "listening, display " + size.x + "x" + size.y : "failed: " + g));
 
@@ -292,7 +300,7 @@ public final class Engine {
             note("Android started SurfaceFlinger (the display system).");
         else if (l.contains("sys.boot_completed=1"))
             note("Android FINISHED BOOTING (sys.boot_completed=1).");
-        else if (l.contains("[gpu] Mesa") || l.contains("[gpu] EGL init failed"))
+        else if (l.contains("[gpu] Mesa") || l.contains("[gpu] EGL init failed") || l.contains("[gpu] last run:"))
             note("GPU: " + l.substring(l.indexOf("[gpu]") + 6).trim());
         else if (l.contains("[gpu] virgl:") && l.contains("context error reported"))
             note("The GPU translator reported GL errors for an app's renderer (first: " + l.substring(l.indexOf("virgl:")).trim() + ").");
