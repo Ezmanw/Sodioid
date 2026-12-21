@@ -553,11 +553,11 @@ static bool virgl_start(void)
 		logf_("EGL init failed (%#x): 3D disabled", eglGetError());
 		return false;
 	}
-	r = virgl_renderer_init(NULL, flags, &virgl_cbs);
+	r = virgl_renderer_init(&G, flags, &virgl_cbs);
 	if (r) {
 		logf_("virglrenderer with Venus failed (%d); trying without Venus", r);
 		flags &= ~(VIRGL_RENDERER_VENUS | VIRGL_RENDERER_RENDER_SERVER);
-		r = virgl_renderer_init(NULL, flags, &virgl_cbs);
+		r = virgl_renderer_init(&G, flags, &virgl_cbs);
 	}
 	if (r) {
 		logf_("virglrenderer init failed (%d): 3D disabled", r);

@@ -4034,19 +4034,20 @@ index cbafaa684..79fde4f9b 100644
  			BPF_JUMP(BPF_JMP | BPF_JEQ | BPF_K, __NR_rt_sigreturn,
  				 1, 0),
 diff --git a/arch/um/kernel/skas/syscall.c b/arch/um/kernel/skas/syscall.c
-index 8914ca587..b64ea0567 100644
+index 8914ca587..ac4f110df 100644
 --- a/arch/um/kernel/skas/syscall.c
 +++ b/arch/um/kernel/skas/syscall.c
-@@ -4,6 +4,8 @@
+@@ -4,6 +4,9 @@
   */
  
  #include <linux/kernel.h>
 +#include <linux/init.h>
++#include <linux/uaccess.h>
 +#include <linux/kstrtox.h>
  #include <linux/ptrace.h>
  #include <linux/seccomp.h>
  #include <kern_util.h>
-@@ -14,6 +16,20 @@
+@@ -14,6 +17,20 @@
  #include <asm/unistd.h>
  #include <asm/delay.h>
  
@@ -4067,18 +4068,32 @@ index 8914ca587..b64ea0567 100644
  void handle_syscall(struct uml_pt_regs *r)
  {
  	struct pt_regs *regs = container_of(r, struct pt_regs, regs);
-@@ -55,6 +71,16 @@ void handle_syscall(struct uml_pt_regs *r)
+@@ -55,6 +72,30 @@ void handle_syscall(struct uml_pt_regs *r)
  
  		PT_REGS_SET_SYSCALL_RETURN(regs, ret);
  
++		/* Not found / exists / retry are routine probing: skip them. */
 +		if (unlikely(syscall_errors_left > 0) && IS_ERR_VALUE(ret) &&
-+		    task_tgid_nr(current) == 1 && ret != -EAGAIN && ret != -EINTR) {
++		    task_tgid_nr(current) == 1 && ret != -EAGAIN && ret != -EINTR &&
++		    ret != -ENOENT && ret != -EEXIST) {
++			char path[96] = "";
++
++			/* *at() calls with a path in arg 2, execve with it in arg 1 */
++			if (syscall == __NR_openat || syscall == __NR_newfstatat ||
++			    syscall == __NR_faccessat || syscall == __NR_mkdirat ||
++			    syscall == __NR_readlinkat || syscall == __NR_statx ||
++			    syscall == __NR_mknodat || syscall == __NR_unlinkat)
++				strncpy_from_user(path, (const char __user *)UPT_SYSCALL_ARG2(&regs->regs),
++						  sizeof(path) - 1);
++			else if (syscall == __NR_execve)
++				strncpy_from_user(path, (const char __user *)UPT_SYSCALL_ARG1(&regs->regs),
++						  sizeof(path) - 1);
 +			syscall_errors_left--;
-+			pr_info("init(%d %s) syscall %d (%#lx, %#lx, %#lx, %#lx) = %ld\n",
++			pr_info("init(%d %s) syscall %d (%#lx, %#lx, %#lx, %#lx) = %ld %s\n",
 +				task_pid_nr(current), current->comm, syscall,
 +				UPT_SYSCALL_ARG1(&regs->regs), UPT_SYSCALL_ARG2(&regs->regs),
 +				UPT_SYSCALL_ARG3(&regs->regs), UPT_SYSCALL_ARG4(&regs->regs),
-+				(long)ret);
++				(long)ret, path);
 +		}
 +
  		/*
