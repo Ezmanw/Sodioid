@@ -25,11 +25,35 @@ User-Mode Linux (UML), arm64, running on an Android host, no root.
 - **Display**: fullscreen SurfaceView at 1224x2992, cutout path passed to the
   guest's display cutout config so guest apps avoid the camera.
 - **Root in guest**: Magisk/KernelSU patched into the guest boot image.
+- **Google Play (optional, off by default)**: a GApps package (e.g.
+  MindTheGapps for Android 17) installed into a profile's system image on
+  request. Play Integrity will likely report an uncertified device, so some
+  apps (banking, Wallet) may refuse to run.
+
+## Android host constraints (verified)
+
+- Guest processes start from `libumlstub.so` via `execve` (`stub_exe=`);
+  executable memfds and files in app storage are blocked.
+- Guest RAM is a memfd (executable mappings allowed).
+- The app's seccomp policy is inherited by the kernel process. Only glibc's
+  `rseq` and `set_robust_list` are blocked: startup sites are patched
+  (`kernel/tools/android-syscall-fixup.py`), later ones hit a SIGSYS handler
+  that returns -ENOSYS and logs the call. Tested by reproducing the exact
+  AOSP policy in the test VM.
+
+## App UI
+
+- Tapping the icon boots straight into the default profile, fullscreen.
+- Long-press icon: "Sodioid menu" shortcut to the home screen.
+- Home screen: list of VM profiles (Profile 1, Profile 2, ...); tap to
+  open, "⋮" per profile for its controls (start/stop, GPU, root, Google
+  Play, RAM, image, logs).
+- Bottom tabs: Home, Images (system images / GSIs to download), Settings.
 
 ## Phases
 
-1. Kernel boots on the phone, boot log on screen (debug console).
-2. Guest userspace: busybox shell running natively under the trap mechanism.
+1. Kernel boots on the phone, boot log on screen (debug console). Done in the test VM.
+2. Guest userspace runs natively under the trap mechanism. Done in the test VM.
 3. Android 17 boots to the screen (software rendering first).
 4. GPU acceleration.
 5. App shell: launches straight into Android, long-press shortcut to the home

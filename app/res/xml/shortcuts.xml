@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+    <shortcut
+        android:shortcutId="menu"
+        android:enabled="true"
+        android:icon="@drawable/ic_launcher"
+        android:shortcutShortLabel="@string/menu_short"
+        android:shortcutLongLabel="@string/menu_long">
+        <intent
+            android:action="android.intent.action.VIEW"
+            android:targetPackage="dev.sodioid"
+            android:targetClass="dev.sodioid.MenuActivity" />
+    </shortcut>
+</shortcuts>

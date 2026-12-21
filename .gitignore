@@ -1,2 +1,6 @@
 probe/build/
 probe/out/
+app/build/
+app/out/
+kernel/out/
+kernel/work/
