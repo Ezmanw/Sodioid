@@ -328,6 +328,8 @@ public final class Engine {
             note("The guest has no network card yet (eth0), so networking is skipped for now.");
         else if (l.contains("logcat F ") || l.contains("FATAL EXCEPTION") || l.contains("logcat E AndroidRuntime"))
             note("Android app/framework error: " + l.substring(l.indexOf("logcat")).trim());
+        else if (l.contains("[gpu] scanout blob "))
+            note("Display: " + l.substring(l.indexOf("scanout blob")).trim());
         else if (l.contains("[gpu] frame "))
             note("Display: " + l.substring(l.indexOf("frame ")).trim());
         else if (l.contains("logcat ") && (l.contains(" E SurfaceFlinger") || l.contains(" F SurfaceFlinger")
