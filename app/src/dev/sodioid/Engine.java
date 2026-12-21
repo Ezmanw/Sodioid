@@ -189,6 +189,9 @@ public final class Engine {
                 emit("== no output for 15 s: snapshot " + reports + " ==");
                 long pid = pidOf(p);
                 if (pid <= 0) { emit("(could not get the kernel's pid)"); continue; }
+                // Ask the kernel to print where it is executing (SIGPWR = 30).
+                try { android.os.Process.sendSignal((int) pid, 30); } catch (Throwable ignored) { }
+                try { Thread.sleep(300); } catch (InterruptedException e) { return; }
                 dumpProcess(pid, "kernel");
                 // guest stub processes are children of the kernel
                 File[] all = new File("/proc").listFiles();
