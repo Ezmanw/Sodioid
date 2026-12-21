@@ -262,6 +262,8 @@ public final class Engine {
             note("Android started SurfaceFlinger (the display system).");
         else if (l.contains("init: starting service 'bootanim'") || l.contains("sys.boot_completed=1"))
             note("Android reached late boot: " + l.substring(l.indexOf("init: ") >= 0 ? l.indexOf("init: ") : 0).trim());
+        else if (l.contains("init: Service '") && l.contains("received SIGSEGV"))
+            note("Android services are crashing (SIGSEGV), e.g. " + l.substring(l.indexOf("Service '")).trim());
         else if (l.contains("Attempted to kill init"))
             note("Android's init process exited, which stops the whole guest. The init: lines above say why.");
         else if (l.contains("init: ") && (l.contains("Failed to mount") || l.contains("first stage mount")
