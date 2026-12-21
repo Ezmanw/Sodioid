@@ -915,10 +915,10 @@ index 000000000..365950523
 +include $(srctree)/arch/um/scripts/Makefile.rules
 diff --git a/arch/arm64/um/os-Linux/hwcap.c b/arch/arm64/um/os-Linux/hwcap.c
 new file mode 100644
-index 000000000..cba1d6e34
+index 000000000..0f8feebe2
 --- /dev/null
 +++ b/arch/arm64/um/os-Linux/hwcap.c
-@@ -0,0 +1,21 @@
+@@ -0,0 +1,24 @@
 +// SPDX-License-Identifier: GPL-2.0
 +#include <sys/auxv.h>
 +
@@ -932,9 +932,12 @@ index 000000000..cba1d6e34
 +	unsigned long v = getauxval(which ? AT_HWCAP2 : AT_HWCAP);
 +
 +	if (!which) {
-+		v &= ~(1UL << 22);	/* HWCAP_SVE */
++		v &= ~((1UL << 22) |	/* HWCAP_SVE */
++		       (1UL << 30) |	/* HWCAP_PACA: keys are disabled in guests */
++		       (1UL << 31));	/* HWCAP_PACG */
 +	} else {
 +		v &= ~((1UL << 1) |	/* HWCAP2_SVE2 */
++		       (1UL << 17) |	/* HWCAP2_BTI: UML mmap has no PROT_BTI */
 +		       (1UL << 18) |	/* HWCAP2_MTE */
 +		       (1UL << 23));	/* HWCAP2_SME */
 +	}
@@ -4015,10 +4018,29 @@ index 67cab46a6..44688383e 100644
  	d->futex = FUTEX_IN_KERN;
  	do {
 diff --git a/arch/um/kernel/skas/stub_exe.c b/arch/um/kernel/skas/stub_exe.c
-index cbafaa684..79fde4f9b 100644
+index cbafaa684..03cbf81be 100644
 --- a/arch/um/kernel/skas/stub_exe.c
 +++ b/arch/um/kernel/skas/stub_exe.c
-@@ -179,9 +179,13 @@ noinline static void real_init(void)
+@@ -37,6 +37,18 @@ noinline static void real_init(void)
+ 	/* Make sure this process dies if the kernel dies */
+ 	stub_syscall2(__NR_prctl, PR_SET_PDEATHSIG, SIGKILL);
+ 
++#ifdef __aarch64__
++	/*
++	 * Each guest address space gets a fresh host process, so pointer
++	 * authentication keys would differ between a guest parent and its
++	 * forked child, and the child would fault on its first authenticated
++	 * return. Disable the address keys: PAC instructions then pass
++	 * pointers through unchanged, as on a CPU without PAC.
++	 * PR_PAC_SET_ENABLED_KEYS (60), keys IA|IB|DA|DB, enable none.
++	 */
++	stub_syscall5(__NR_prctl, 60, 0xf, 0, 0, 0);
++#endif
++
+ 	/* Needed in SECCOMP mode (and safe to do anyway) */
+ 	stub_syscall5(__NR_prctl, PR_SET_NO_NEW_PRIVS, 1, 0, 0, 0);
+ 
+@@ -179,9 +191,13 @@ noinline static void real_init(void)
  #ifdef __i386__
  			BPF_JUMP(BPF_JMP | BPF_JEQ | BPF_K, __NR_set_thread_area,
  				 2, 0),
