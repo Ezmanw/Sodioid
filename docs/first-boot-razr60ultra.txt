@@ -1,0 +1,8 @@
+Sodioid 0.2.5-engine, motorola razr 60 ultra (SM8750), Android 16, no root.
+Kernel (Linux 6.18.67 UML arm64) booted to userspace in ~0.06 s (kernel time).
+Guest self-test: ALL PASS
+  getpid / FP state across syscalls / mmap + page faults / fork + COW /
+  execve / threads + TLS (tpidr_el0) / signals + sigreturn
+guest syscall round trip: 27203 ns   (native syscall ~163 ns, raw seccomp trap ~2.7 us)
+200M-iteration loop: 628 ms (guest code runs natively; no baseline yet)
+Kernel exited cleanly (power off), code 0.

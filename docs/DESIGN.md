@@ -52,8 +52,8 @@ User-Mode Linux (UML), arm64, running on an Android host, no root.
 
 ## Phases
 
-1. Kernel boots on the phone, boot log on screen (debug console). Done in the test VM.
-2. Guest userspace runs natively under the trap mechanism. Done in the test VM.
+1. Kernel boots on the phone, boot log on screen. DONE on the razr (0.2.5).
+2. Guest userspace runs natively under the trap mechanism. DONE on the razr: self-test all pass, syscall round trip 27 us (to optimise).
 3. Android 17 boots to the screen (software rendering first).
 4. GPU acceleration.
 5. App shell: launches straight into Android, long-press shortcut to the home
