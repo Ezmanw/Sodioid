@@ -1,0 +1,12 @@
+Device: motorola razr 60 ultra (leap), SM8750 (Snapdragon 8 Elite), Android 16 API 36
+Kernel 6.6.118-android15 4k pages, 8 CPUs, 39-bit user VA, no /dev/kvm
+Display 1224x2992 @120/165Hz 480dpi; cutout [554,0][670,130], safe top 130
+C1 seccomp SIGSYS trap PASS 2688 ns/call (plain 163 ns)
+C2 seccomp user notif PASS
+C3 ptrace PASS, PTRACE_SYSEMU supported, process_vm_readv ok
+M1/M2/M3 memfd dual-map, memfd RWX, anon RWX all PASS
+E1 bundled executable PASS; E2 exec from app data blocked (expected)
+userfaultfd ok; user namespaces EINVAL; memlock 64 KiB
+Vulkan: Adreno 830, Vulkan 1.3.284, 164 exts; has AHB, external_memory_fd,
+  semaphore/fence fd, timeline sem, transform_feedback, custom_border_color;
+  lacks dma_buf, drm_format_modifier, external_memory_host, EDS3
