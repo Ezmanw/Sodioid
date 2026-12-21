@@ -63,6 +63,7 @@ public final class Engine {
             sb.append("== diagnosis so far ==\n");
             for (String d : diag) sb.append("- ").append(d).append('\n');
         }
+        all = squeeze(all);
         final int tail = 24000;
         String end = all.length() > tail ? all.substring(all.length() - tail) : all;
         int cut = end.indexOf('\n');
@@ -73,6 +74,30 @@ public final class Engine {
             sb.append(line).append('\n');
         }
         return sb.toString();
+    }
+
+    /** Drops routine boot chatter and repeats so the short log keeps what matters. */
+    private static String squeeze(String all) {
+        StringBuilder out = new StringBuilder();
+        java.util.HashMap<String, Integer> seen = new java.util.HashMap<>();
+        int dropped = 0;
+        for (String line : all.split("\n", -1)) {
+            String body = line.replaceFirst("^\\[[ 0-9.]+\\]\\[ *T[0-9]+\\] ", "");
+            boolean noise = body.startsWith("init: Parsing file") || body.contains("Found pre-installed APEX")
+                    || body.startsWith("libprocessgroup: Created cgroup") || body.startsWith("libprocessgroup: Removed cgroup")
+                    || body.startsWith("libprocessgroup: Removing ") || body.matches("init\\(1 init\\) syscall (52|167) .*")
+                    || body.matches("(loop[0-9]+: detected capacity|erofs \\(device loop).*")
+                    || body.matches("(audit: )?type=13(00|27|20|09) audit.*") || body.startsWith("selinux: \t\t/");
+            if (noise) { dropped++; continue; }
+            // collapse repeats that differ only in numbers (timestamps, pids, serials)
+            String key = body.replaceAll("[0-9]+", "#");
+            int n = seen.merge(key, 1, Integer::sum);
+            if (n == 4) out.append("   (repeats of the line above are left out)\n");
+            if (n > 3) { dropped++; continue; }
+            out.append(line).append('\n');
+        }
+        if (dropped > 0) out.append("(").append(dropped).append(" routine or repeated lines left out; the full log has them)\n");
+        return out.toString();
     }
 
     public synchronized void addListener(Listener l) { listeners.add(l); }
@@ -264,6 +289,10 @@ public final class Engine {
             note("Android reached late boot: " + l.substring(l.indexOf("init: ") >= 0 ? l.indexOf("init: ") : 0).trim());
         else if (l.contains("init: Service '") && l.contains("received SIGSEGV"))
             note("Android services are crashing (SIGSEGV), e.g. " + l.substring(l.indexOf("Service '")).trim());
+        else if ((l.contains("NetBpfLoad") || l.contains("netbpfload") || l.contains("bpfloader")) && (l.contains("rror") || l.contains("fail") || l.contains("FAIL")))
+            note("Android's BPF network-filter loader failed: " + l.trim());
+        else if (l.contains("kernarium_net_setup") && l.contains("did not appear"))
+            note("The guest has no network card yet (eth0), so networking is skipped for now.");
         else if (l.contains("Attempted to kill init"))
             note("Android's init process exited, which stops the whole guest. The init: lines above say why.");
         else if (l.contains("init: ") && (l.contains("Failed to mount") || l.contains("first stage mount")
