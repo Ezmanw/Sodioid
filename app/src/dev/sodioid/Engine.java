@@ -318,6 +318,8 @@ public final class Engine {
             note("Android's BPF network-filter loader failed: " + l.trim());
         else if (l.contains("kernarium_net_setup") && l.contains("did not appear"))
             note("The guest has no network card yet (eth0), so networking is skipped for now.");
+        else if (l.contains("logcat F ") || l.contains("FATAL EXCEPTION") || l.contains("logcat E AndroidRuntime"))
+            note("Android app/framework error: " + l.substring(l.indexOf("logcat")).trim());
         else if (l.contains("Attempted to kill init"))
             note("Android's init process exited, which stops the whole guest. The init: lines above say why.");
         else if (l.contains("init: ") && (l.contains("Failed to mount") || l.contains("first stage mount")
