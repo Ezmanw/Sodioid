@@ -5,3 +5,4 @@ app/out/
 kernel/out/
 kernel/work/
 gpu/sodioid-gpu
+gpu/out/

@@ -40,7 +40,18 @@ public class VmActivity extends Activity implements Engine.Listener {
 
         FrameLayout root = new FrameLayout(this);
         root.setBackgroundColor(Color.BLACK);
+
+        // The guest's display, fullscreen (including the camera cutout area).
+        android.view.SurfaceView screen = new android.view.SurfaceView(this);
+        screen.getHolder().addCallback(new android.view.SurfaceHolder.Callback() {
+            @Override public void surfaceCreated(android.view.SurfaceHolder h) { Gpu.nativeSetSurface(h.getSurface()); }
+            @Override public void surfaceChanged(android.view.SurfaceHolder h, int f, int w, int hh) { Gpu.nativeSetSurface(h.getSurface()); }
+            @Override public void surfaceDestroyed(android.view.SurfaceHolder h) { Gpu.nativeSetSurface(null); }
+        });
+        root.addView(screen, new FrameLayout.LayoutParams(-1, -1));
+
         scroll = new ScrollView(this);
+        scroll.setBackgroundColor(Color.argb(0xb0, 0, 0, 0));
         console = new TextView(this);
         console.setTypeface(Typeface.MONOSPACE);
         console.setTextSize(10);
@@ -56,6 +67,9 @@ public class VmActivity extends Activity implements Engine.Listener {
         status.setPadding(24, 16, 24, 16);
         FrameLayout.LayoutParams sp = new FrameLayout.LayoutParams(-1, -2, android.view.Gravity.BOTTOM);
         root.addView(status, sp);
+        // Tap the status line to show/hide the console over the guest screen.
+        status.setOnClickListener(v -> scroll.setVisibility(
+                scroll.getVisibility() == android.view.View.VISIBLE ? android.view.View.GONE : android.view.View.VISIBLE));
         setContentView(root);
         UiUtil.goFullscreen(this);
 
@@ -124,7 +138,10 @@ public class VmActivity extends Activity implements Engine.Listener {
     public void onLine(String line) {
         runOnUiThread(() -> {
             console.append(line + "\n");
-            if (line.startsWith("[guest]")) status.setText(line);
+            if (line.startsWith("[guest]")) status.setText(line + "   (tap: console)");
+            // First guest frame: get the console out of the way.
+            if (line.startsWith("[gpu] scanout 0 -> resource") && !line.contains("resource 0 "))
+                scroll.setVisibility(android.view.View.GONE);
             scrollToEnd();
         });
     }

@@ -83,6 +83,12 @@ public final class Engine {
             if (!kernel.exists()) throw new IllegalStateException("kernel missing: " + kernel);
             if (!stub.exists()) throw new IllegalStateException("stub missing: " + stub);
 
+            // GPU device: the kernel connects to this socket (virtio id 16).
+            File gpuSock = new File(ctx.getCacheDir(), "gpu.sock");
+            android.graphics.Point size = displaySize();
+            int g = Gpu.nativeStart(this, gpuSock.getAbsolutePath(), size.x, size.y);
+            emit("gpu: backend " + (g == 0 ? "listening, display " + size.x + "x" + size.y : "failed: " + g));
+
             List<String> cmd = new ArrayList<>();
             cmd.add(kernel.getAbsolutePath());
             cmd.add("mem=1024M");
@@ -92,6 +98,7 @@ public final class Engine {
             cmd.add("initrd=" + guest.getAbsolutePath());
             cmd.add("rdinit=/init");
             cmd.add("con0=fd:0,fd:1");
+            if (g == 0) cmd.add("virtio_uml.device=" + gpuSock.getAbsolutePath() + ":16");
             cmd.add("earlyprintk");
             cmd.add("loglevel=8");
             emit("$ " + String.join(" ", cmd));
@@ -130,6 +137,22 @@ public final class Engine {
         for (Listener l : ls) l.onExit(code, d);
     }
 
+    /** Log lines from the native GPU backend. */
+    @SuppressWarnings("unused")
+    void onGpuLog(String line) {
+        emit("[gpu] " + line);
+    }
+
+    private android.graphics.Point displaySize() {
+        android.graphics.Point p = new android.graphics.Point();
+        android.hardware.display.DisplayManager dm =
+                (android.hardware.display.DisplayManager) ctx.getSystemService(Context.DISPLAY_SERVICE);
+        dm.getDisplay(android.view.Display.DEFAULT_DISPLAY).getRealSize(p);
+        // portrait, guest framebuffer must be a multiple of 8 wide
+        int w = Math.min(p.x, p.y) & ~7, h = Math.max(p.x, p.y);
+        return new android.graphics.Point(w, h);
+    }
+
     /** Recognise known failure lines and keep a plain-language explanation. */
     private void scan(String l) {
         if (l.contains("killed by signal 31"))
@@ -147,6 +170,8 @@ public final class Engine {
             note("The guest kernel panicked: " + l.substring(l.indexOf("Kernel panic")));
         else if (l.contains("Could not open stub executable"))
             note("The guest stub executable is missing from the APK's native libraries.");
+        else if (l.contains("[gpu] kernel connected"))
+            note("The guest's virtual GPU connected to the app's GPU backend.");
         else if (l.contains("[guest] RESULT: ALL PASS"))
             note("Guest self-test passed: Linux userspace runs natively on this phone.");
         else if (l.contains("[guest] RESULT: FAIL"))

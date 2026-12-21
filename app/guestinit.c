@@ -79,7 +79,31 @@ int main(int argc, char **argv) {
                     *p = !bottom ? (right ? 0x0000ff00 : 0x00ff0000) : (right ? 0x00ffffff : 0x000000ff);
                 }
             msync(px, fi.smem_len, MS_SYNC);
-            usleep(500000);
+            usleep(1500000);
+            /* ~5 s of animated colour bands: proves frames stream live */
+            struct timespec t0, t1; clock_gettime(CLOCK_MONOTONIC, &t0);
+            int n = 0;
+            for (;; n++) {
+                clock_gettime(CLOCK_MONOTONIC, &t1);
+                double el = (t1.tv_sec - t0.tv_sec) + (t1.tv_nsec - t0.tv_nsec) / 1e9;
+                if (el > 5.0) break;
+                for (unsigned y = 0; y < vi.yres; y++) {
+                    unsigned v = (y + n * 24) % 512; v = v < 256 ? v : 511 - v;
+                    unsigned int c = (v << 16) | ((255 - v) << 8) | ((v * 3 / 4) & 0xff);
+                    unsigned int *row = (unsigned int *)(px + y * fi.line_length);
+                    for (unsigned x = 0; x < vi.xres; x++) row[x] = c;
+                }
+                usleep(16000);
+            }
+            printf("[guest] drew %d animation frames in 5 s\n", n);
+            /* end on the quadrants so the final frame is checkable */
+            for (unsigned y = 0; y < vi.yres; y++)
+                for (unsigned x = 0; x < vi.xres; x++) {
+                    unsigned int *p = (unsigned int *)(px + y * fi.line_length) + x;
+                    int right = x >= vi.xres / 2, bottom = y >= vi.yres / 2;
+                    *p = !bottom ? (right ? 0x0000ff00 : 0x00ff0000) : (right ? 0x00ffffff : 0x000000ff);
+                }
+            usleep(1000000);
             CHECK("draw to virtio-gpu framebuffer", 1);
         }
     } else {

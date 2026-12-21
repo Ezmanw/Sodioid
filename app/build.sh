@@ -14,6 +14,9 @@ rm -rf build out && mkdir -p build/classes build/apk/lib/arm64-v8a build/apk/ass
 # engine binaries as native libs (the only place Android lets apps exec from)
 cp "$KOUT/linux" build/apk/lib/arm64-v8a/libkernel.so
 cp "$KOUT/stub_exe" build/apk/lib/arm64-v8a/libumlstub.so
+# virtio-gpu backend (see ../gpu/build-android.sh)
+../gpu/build-android.sh >/dev/null
+cp ../gpu/out/libsodioidgpu.so build/apk/lib/arm64-v8a/
 
 # guest test system: a one-file initramfs with a static self-test init
 mkdir -p build/guest
