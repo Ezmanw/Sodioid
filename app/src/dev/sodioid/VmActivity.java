@@ -24,6 +24,10 @@ public class VmActivity extends Activity implements Engine.Listener {
     private ScrollView scroll;
     private Engine engine;
     private boolean crashScreen;
+    private android.widget.LinearLayout setup;
+    private TextView setupText;
+    private android.widget.Button setupButton;
+    private volatile boolean installing;
 
     @Override
     protected void onCreate(Bundle b) {
@@ -70,6 +74,38 @@ public class VmActivity extends Activity implements Engine.Listener {
         // Tap the status line to show/hide the console over the guest screen.
         status.setOnClickListener(v -> scroll.setVisibility(
                 scroll.getVisibility() == android.view.View.VISIBLE ? android.view.View.GONE : android.view.View.VISIBLE));
+        // First run: set up the LineageOS image (Wi-Fi download) or run the self-test.
+        setup = new android.widget.LinearLayout(this);
+        setup.setOrientation(android.widget.LinearLayout.VERTICAL);
+        setup.setBackgroundColor(Color.rgb(0x1e, 0x17, 0x12));
+        setup.setPadding(56, 260, 56, 56);
+        TextView title = new TextView(this);
+        title.setText("Sodioid");
+        title.setTextSize(30);
+        title.setTextColor(Color.rgb(0xf6, 0xb0, 0x7a));
+        setup.addView(title);
+        setupText = new TextView(this);
+        setupText.setTextColor(Color.rgb(0xee, 0xe4, 0xd8));
+        setupText.setTextSize(15);
+        setupText.setPadding(0, 24, 0, 40);
+        setupText.setText("LineageOS 24 (Android 17) isn't installed yet.\n\n"
+                + "It downloads once, about 660 MB, from Kernarium's Andarium release on GitHub, "
+                + "and only over Wi-Fi unless you allow mobile data in the Sodioid menu "
+                + "(long-press the app icon).\n\nIt then needs about 4 GB of storage.");
+        setup.addView(setupText);
+        setupButton = new android.widget.Button(this);
+        setupButton.setText("Download LineageOS 24");
+        setupButton.setAllCaps(false);
+        setupButton.setOnClickListener(v -> install());
+        setup.addView(setupButton);
+        android.widget.Button selfTest = new android.widget.Button(this);
+        selfTest.setText("Run the engine self-test instead");
+        selfTest.setAllCaps(false);
+        selfTest.setOnClickListener(v -> { setup.setVisibility(android.view.View.GONE); engine.start(false); });
+        setup.addView(selfTest);
+        setup.setVisibility(android.view.View.GONE);
+        root.addView(setup, new FrameLayout.LayoutParams(-1, -1));
+
         setContentView(root);
         UiUtil.goFullscreen(this);
 
@@ -118,8 +154,12 @@ public class VmActivity extends Activity implements Engine.Listener {
         engine.addListener(this);
         console.setText(engine.logText());
         if (!engine.isRunning() && engine.exitCode() == null) {
-            status.setText("Booting Sodioid… (long-press the app icon for the menu)");
-            engine.start();
+            if (new ImageStore(this).installed()) {
+                status.setText("Booting LineageOS 24… (long-press the app icon for the menu)");
+                engine.start(true);
+            } else if (!installing) {
+                setup.setVisibility(android.view.View.VISIBLE);
+            }
         } else if (engine.isRunning()) {
             status.setText("Running");
         } else {
@@ -155,8 +195,48 @@ public class VmActivity extends Activity implements Engine.Listener {
         boolean ok = engine.logText().contains("[guest] RESULT: ALL PASS");
         status.setText(ok ? "Guest self-test passed. Long-press the icon → Sodioid menu to copy the log."
                 : "Stopped (code " + code + "). See diagnosis above. Long-press the icon → Sodioid menu.");
+        scroll.setVisibility(android.view.View.VISIBLE);
         console.setText(engine.logText());
         scrollToEnd();
+    }
+
+    private void install() {
+        if (installing) return;
+        installing = true;
+        setupButton.setEnabled(false);
+        getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+        ImageStore store = new ImageStore(this);
+        new Thread(() -> {
+            StringBuilder log = new StringBuilder();
+            try {
+                store.install(new ImageStore.Progress() {
+                    @Override public void onProgress(String what, long done, long total) {
+                        String pct = total > 0 ? String.format(" %d%% (%d / %d MB)", done * 100 / total, done >> 20, total >> 20) : "";
+                        runOnUiThread(() -> setupText.setText(what + pct + "\n\n" + log));
+                    }
+                    @Override public void onLog(String line) {
+                        log.append(line).append('\n');
+                        android.util.Log.i("Sodioid", line);
+                        runOnUiThread(() -> setupText.setText(log.toString()));
+                    }
+                });
+                runOnUiThread(() -> {
+                    setup.setVisibility(android.view.View.GONE);
+                    status.setText("Booting LineageOS 24…");
+                    engine.start(true);
+                });
+            } catch (Throwable t) {
+                String msg = t.getMessage() != null ? t.getMessage() : t.toString();
+                runOnUiThread(() -> {
+                    setupText.setText("Setup stopped: " + msg + "\n\nTap Download to try again "
+                            + "(a download resumes where it stopped).\n\n" + log);
+                    setupButton.setEnabled(true);
+                });
+            } finally {
+                installing = false;
+                runOnUiThread(() -> getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON));
+            }
+        }, "sodioid-install").start();
     }
 
     private void scrollToEnd() { scroll.post(() -> scroll.fullScroll(ScrollView.FOCUS_DOWN)); }

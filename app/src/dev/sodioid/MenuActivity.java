@@ -38,6 +38,31 @@ public class MenuActivity extends Activity {
         l.addView(state);
 
         l.addView(button("Open VM", () -> { startActivity(new Intent(this, VmActivity.class)); finish(); }));
+        ImageStore store = new ImageStore(this);
+        if (store.installed()) {
+            l.addView(button("Run engine self-test", () -> {
+                engine.stop();
+                new Thread(() -> {
+                    for (int i = 0; i < 50 && engine.isRunning(); i++) {
+                        try { Thread.sleep(100); } catch (InterruptedException ignored) { }
+                    }
+                    runOnUiThread(() -> { engine.start(false); startActivity(new Intent(this, VmActivity.class)); finish(); });
+                }).start();
+            }));
+        }
+        android.widget.Button mobile = button("", null);
+        Runnable label = () -> mobile.setText("Image downloads on mobile data: " + (store.allowMobileData() ? "allowed" : "off (Wi-Fi only)"));
+        label.run();
+        mobile.setOnClickListener(v -> { store.setAllowMobileData(!store.allowMobileData()); label.run(); });
+        l.addView(mobile);
+        if (store.installed() || store.dir.exists()) {
+            l.addView(button("Delete LineageOS image (frees storage)", () -> {
+                if (engine.isRunning()) { Toast.makeText(this, "Stop the VM first", Toast.LENGTH_SHORT).show(); return; }
+                store.delete();
+                Toast.makeText(this, "Image deleted", Toast.LENGTH_SHORT).show();
+                recreate();
+            }));
+        }
         l.addView(button("Restart VM", () -> {
             engine.stop();
             new Thread(() -> {
@@ -80,7 +105,7 @@ public class MenuActivity extends Activity {
         b.setText(text);
         b.setAllCaps(false);
         b.setGravity(Gravity.START | Gravity.CENTER_VERTICAL);
-        b.setOnClickListener(v -> r.run());
+        if (r != null) b.setOnClickListener(v -> r.run());
         return b;
     }
 }

@@ -8,7 +8,12 @@
 - vhost-user virtio-gpu 2D backend (gpu/) shows the guest framebuffer
   fullscreen on the phone (95 frames, full 1224x2992).
 
-## Next: 0.4 = first LineageOS 24 boot attempt (no UI yet)
+## 0.4.0 (built): first LineageOS 24 boot attempt (no UI yet)
+Implemented in app/src/dev/sodioid/ImageStore.java (download, unpack, GPT data
+disk verified with sgdisk, init_boot ramdisk) and Engine (LineageOS mode).
+Waiting for the first boot log from the phone.
+
+### Original plan
 Image source: Kernarium's Andarium IPA on GitHub releases (imxieyi/Kernarium,
 ~660 MB, zip). Inside it (match by path suffix): guest/system.img (GPT system
 disk), guest/partition-layout.json (system + data disk layout, see

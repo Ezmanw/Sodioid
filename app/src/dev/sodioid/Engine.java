@@ -40,6 +40,7 @@ public final class Engine {
     private Integer exitCode;
     private FileOutputStream logFile;
     private volatile long lastLine;
+    private boolean androidMode;
 
     private Engine(Context c) { ctx = c; }
 
@@ -51,8 +52,14 @@ public final class Engine {
     public synchronized void addListener(Listener l) { listeners.add(l); }
     public synchronized void removeListener(Listener l) { listeners.remove(l); }
 
-    public synchronized void start() {
+    /** Boot LineageOS if its image is installed, otherwise the engine self-test. */
+    public synchronized void start() { start(new ImageStore(ctx).installed()); }
+
+    public synchronized boolean isAndroid() { return androidMode; }
+
+    public synchronized void start(boolean bootAndroid) {
         if (running) return;
+        androidMode = bootAndroid;
         log.setLength(0);
         diag.clear();
         exitCode = null;
@@ -91,16 +98,21 @@ public final class Engine {
 
             List<String> cmd = new ArrayList<>();
             cmd.add(kernel.getAbsolutePath());
-            cmd.add("mem=1024M");
+            if (androidMode) {
+                // LineageOS 24: the image's own boot line plus our disks/memory.
+                cmd.addAll(new ImageStore(ctx).kernelArgs(false, guestMemMiB()));
+            } else {
+                cmd.add("mem=1024M");
+                cmd.add("initrd=" + guest.getAbsolutePath());
+                cmd.add("rdinit=/init");
+                cmd.add("loglevel=8");
+            }
             cmd.add("seccomp=on");
             cmd.add("stub_exe=" + stub.getAbsolutePath());
             cmd.add("uml_dir=" + umlDir.getAbsolutePath());
-            cmd.add("initrd=" + guest.getAbsolutePath());
-            cmd.add("rdinit=/init");
             cmd.add("con0=fd:0,fd:1");
             if (g == 0) cmd.add("virtio_uml.device=" + gpuSock.getAbsolutePath() + ":16");
             cmd.add("earlyprintk");
-            cmd.add("loglevel=8");
             emit("$ " + String.join(" ", cmd));
 
             ProcessBuilder pb = new ProcessBuilder(cmd);
@@ -143,6 +155,14 @@ public final class Engine {
         emit("[gpu] " + line);
     }
 
+    /** RAM for the guest: 4 GiB on phones with 12 GB or more, else 3 GiB. */
+    private int guestMemMiB() {
+        android.app.ActivityManager am = (android.app.ActivityManager) ctx.getSystemService(Context.ACTIVITY_SERVICE);
+        android.app.ActivityManager.MemoryInfo mi = new android.app.ActivityManager.MemoryInfo();
+        am.getMemoryInfo(mi);
+        return mi.totalMem >= (11L << 30) ? 4096 : 3072;
+    }
+
     private android.graphics.Point displaySize() {
         android.graphics.Point p = new android.graphics.Point();
         android.hardware.display.DisplayManager dm =
@@ -172,6 +192,17 @@ public final class Engine {
             note("The guest stub executable is missing from the APK's native libraries.");
         else if (l.contains("[gpu] kernel connected"))
             note("The guest's virtual GPU connected to the app's GPU backend.");
+        else if (l.contains("Attempted to kill init"))
+            note("Android's init process exited, which stops the whole guest. The init: lines above say why.");
+        else if (l.contains("init: ") && (l.contains("Failed to mount") || l.contains("first stage mount")
+                || l.contains("Failed to load SELinux") || l.contains("Failed to")))
+            note("Android init reported: " + l.substring(l.indexOf("init: ")));
+        else if (l.contains("VFS: Cannot open root") || l.contains("Failed to initialize ubd"))
+            note("A guest disk could not be opened: " + l.trim());
+        else if (l.contains("init: init first stage started"))
+            note("Android's first-stage init started (the image's boot ramdisk works).");
+        else if (l.contains("init: init second stage started"))
+            note("Android's second-stage init started: system partitions mounted and SELinux loaded.");
         else if (l.contains("[guest] RESULT: ALL PASS"))
             note("Guest self-test passed: Linux userspace runs natively on this phone.");
         else if (l.contains("[guest] RESULT: FAIL"))
