@@ -49,6 +49,32 @@ public final class Engine {
     public synchronized Integer exitCode() { return exitCode; }
     public File logPath() { return new File(ctx.getExternalFilesDir(null), "sodioid-boot.log"); }
 
+    /**
+     * What to send when something goes wrong, small enough to paste: the
+     * header, the diagnosis so far, and the end of the log (where the boot
+     * stopped). Overlong lines such as the kernel command line are trimmed.
+     */
+    public synchronized String shortLog() {
+        String all = log.toString();
+        StringBuilder sb = new StringBuilder();
+        int nl = all.indexOf('\n');
+        sb.append(nl > 0 ? all.substring(0, nl) : "").append('\n');
+        if (!diag.isEmpty()) {
+            sb.append("== diagnosis so far ==\n");
+            for (String d : diag) sb.append("- ").append(d).append('\n');
+        }
+        final int tail = 24000;
+        String end = all.length() > tail ? all.substring(all.length() - tail) : all;
+        int cut = end.indexOf('\n');
+        if (all.length() > tail && cut >= 0) end = end.substring(cut + 1);
+        sb.append(all.length() > tail ? "== last part of the log ==\n" : "== log ==\n");
+        for (String line : end.split("\n", -1)) {
+            if (line.length() > 300) line = line.substring(0, 300) + "…";
+            sb.append(line).append('\n');
+        }
+        return sb.toString();
+    }
+
     public synchronized void addListener(Listener l) { listeners.add(l); }
     public synchronized void removeListener(Listener l) { listeners.remove(l); }
 
@@ -112,7 +138,7 @@ public final class Engine {
                 // LineageOS 24: the image's own boot line plus our disks/memory.
                 cmd.addAll(new ImageStore(ctx).kernelArgs(false, guestMemMiB()));
                 // log init's failing system calls (why the linker/init stops)
-                cmd.add("syscall_errors=300");
+                cmd.add("syscall_errors=60");
             } else {
                 cmd.add("mem=1024M");
                 cmd.add("initrd=" + guest.getAbsolutePath());
@@ -131,6 +157,8 @@ public final class Engine {
             pb.redirectErrorStream(true);
             pb.environment().put("TMPDIR", umlDir.getAbsolutePath());
             pb.environment().put("HOME", ctx.getFilesDir().getAbsolutePath());
+            // A guest reboot exits (code 99) instead of re-executing in place.
+            pb.environment().put("UML_REBOOT_EXIT", "1");
             Process p = pb.start();
             synchronized (this) { proc = p; }
             startWatchdog(p);
@@ -208,6 +236,13 @@ public final class Engine {
             note("The guest stub executable is missing from the APK's native libraries.");
         else if (l.contains("[gpu] kernel connected"))
             note("The guest's virtual GPU connected to the app's GPU backend.");
+        else if (l.contains("reboot: Restarting system with command"))
+            note("Android asked to reboot (" + l.substring(l.indexOf("command")).replace("command ", "") + "). "
+                    + "The init: lines just before say why.");
+        else if (l.contains("Got shutdown_command"))
+            note("Android started shutting down: " + l.substring(l.indexOf("Got shutdown_command")));
+        else if (l.contains("Unknown subsys name"))
+            note("The kernel lacks a cgroup controller Android needs: " + l.trim());
         else if (l.contains("Attempted to kill init"))
             note("Android's init process exited, which stops the whole guest. The init: lines above say why.");
         else if (l.contains("init: ") && (l.contains("Failed to mount") || l.contains("first stage mount")
@@ -217,6 +252,8 @@ public final class Engine {
             note("A guest disk could not be opened: " + l.trim());
         else if (l.contains("init: init first stage started"))
             note("Android's first-stage init started (the image's boot ramdisk works).");
+        else if (l.contains("init: Loading SELinux policy"))
+            note("Android loaded its SELinux security policy.");
         else if (l.contains("init: init second stage started"))
             note("Android's second-stage init started: system partitions mounted and SELinux loaded.");
         else if (l.contains("[guest] RESULT: ALL PASS"))
@@ -230,7 +267,9 @@ public final class Engine {
     private String diagnose(int code) {
         StringBuilder sb = new StringBuilder();
         for (String s : diag) sb.append("- ").append(s).append('\n');
-        if (diag.isEmpty() && code != 0)
+        if (code == 99)
+            sb.append("- The guest rebooted itself (kernel exit code 99).\n");
+        if (diag.isEmpty() && code != 0 && code != 99)
             sb.append("- The kernel stopped with code ").append(code)
               .append(code > 128 ? " (signal " + (code - 128) + ")" : "")
               .append(" and no known error was recognised. Copy the log and send it.\n");

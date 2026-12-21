@@ -74,8 +74,13 @@ public class MenuActivity extends Activity {
         }));
         l.addView(button("Copy boot log", () -> {
             ClipboardManager cm = (ClipboardManager) getSystemService(CLIPBOARD_SERVICE);
+            cm.setPrimaryClip(ClipData.newPlainText("Sodioid log", engine.shortLog()));
+            Toast.makeText(this, "Log copied (diagnosis + end of the log)", Toast.LENGTH_SHORT).show();
+        }));
+        l.addView(button("Copy full boot log", () -> {
+            ClipboardManager cm = (ClipboardManager) getSystemService(CLIPBOARD_SERVICE);
             cm.setPrimaryClip(ClipData.newPlainText("Sodioid log", engine.logText()));
-            Toast.makeText(this, "Log copied", Toast.LENGTH_SHORT).show();
+            Toast.makeText(this, "Full log copied (may be too long to paste)", Toast.LENGTH_SHORT).show();
         }));
         l.addView(button("Copy last crash report", () -> {
             String c = CrashLog.peekLast(this);
