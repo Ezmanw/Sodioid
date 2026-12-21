@@ -416,8 +416,16 @@ static uint32_t cmd_flush(struct virtio_gpu_resource_flush *c)
 			return VIRTIO_GPU_RESP_ERR_OUT_OF_MEMORY;
 		struct iovec iov = { buf, (size_t)w * h * 4 };
 		struct virgl_box box = { 0, 0, 0, w, h, 1 };
-		if (virgl_renderer_transfer_read_iov(r->id, 0, 0, w * 4, 0, &box, 0, &iov, 1) == 0)
+		int rc = virgl_renderer_transfer_read_iov(r->id, 0, 0, w * 4, 0, &box, 0, &iov, 1);
+
+		if (rc == 0)
 			G.sink->present(G.sink->ctx, buf, w, h, w * 4, fmt);
+		if (G.frames == 1 || G.frames % 300 == 0) {
+			uint32_t px = rc == 0 ? *(uint32_t *)(buf + ((size_t)(h / 2) * w + w / 2) * 4) : 0;
+
+			logf_("frame %lu: resource %u %ux%u fmt %u readback %d centre pixel %08x",
+			      (unsigned long)G.frames, r->id, w, h, fmt, rc, px);
+		}
 		return VIRTIO_GPU_RESP_OK_NODATA;
 	}
 #endif
