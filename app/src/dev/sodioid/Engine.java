@@ -233,6 +233,12 @@ public final class Engine {
     void onGpuLog(String line) {
         if (line.startsWith("3D: ") || line.startsWith("3D disabled") || line.contains("3D disabled"))
             ctx.getSharedPreferences("sodioid", Context.MODE_PRIVATE).edit().putBoolean("gpu3d_pending", false).apply();
+        if (line.startsWith("virglrenderer init failed")) {
+            // treat like a crash: the next start uses the other renderer
+            ctx.getSharedPreferences("sodioid", Context.MODE_PRIVATE).edit().putBoolean("gpu3d_pending", true).apply();
+            note("GPU renderer failed to start (" + line + "); the next start tries Android's GLES instead.");
+        }
+        if (line.startsWith("Mesa check") || line.startsWith("Mesa GL:")) note("GPU: " + line);
         if (line.startsWith("3D: virglrenderer up")) note("GPU 3D renderer started: " + line.substring(4));
         if (line.startsWith("context ") && line.contains("created") && !gpuCtxSeen) {
             gpuCtxSeen = true;
