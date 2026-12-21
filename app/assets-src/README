@@ -1,0 +1,1 @@
+# Regenerate: mke2fs -t ext4 -b 4096 -L metadata metadata.ext4 16M && gzip -9 metadata.ext4

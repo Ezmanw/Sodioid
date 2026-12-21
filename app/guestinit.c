@@ -53,6 +53,12 @@ int main(int argc, char **argv) {
     waitpid(p, &st, 0);
     CHECK("execve", WIFEXITED(st) && WEXITSTATUS(st) == 42);
 
+    /* a 32-bit ARM ELF must run its 64-bit twin (/a32test64) */
+    p = fork();
+    if (p == 0) { execl("/a32test32", "/a32test32", "child-exec", NULL); _exit(1); }
+    waitpid(p, &st, 0);
+    CHECK("32-bit ELF runs its 64-bit twin", WIFEXITED(st) && WEXITSTATUS(st) == 42);
+
     pthread_t t; void *r;
     pthread_create(&t, NULL, thr, (void *)1); pthread_join(t, &r);
     CHECK("threads + TLS (tpidr_el0)", (long)r == 100 && tls_val == 7);

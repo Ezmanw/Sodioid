@@ -93,6 +93,7 @@ final class ImageStore {
             new File(dir, ".extracted").createNewFile();
         }
         if (!dataDisk().exists()) createDataDisk(8, p);
+        ensureMetadataFormatted(p);
         extractRamdisk(systemDisk(), ramdisk(false), p);
         if (magiskBoot().exists()) extractRamdiskFromBootImage(magiskBoot(), 0, ramdisk(true), p);
         new File(dir, ".complete").createNewFile();
@@ -307,6 +308,28 @@ final class ImageStore {
             + "\"type_guid\":\"0fc63daf-8483-4772-8e79-3d69d8477de4\",\"unique_guid\":\"936c6b70-34c2-5de7-94cf-ea7180856311\"},"
             + "{\"name\":\"userdata\",\"start_bytes\":67108864,\"size_bytes\":null,"
             + "\"type_guid\":\"0fc63daf-8483-4772-8e79-3d69d8477de4\",\"unique_guid\":\"523abb36-1f98-5d08-92d0-31c3c8a47304\"}]}";
+
+    /**
+     * Android mounts /metadata in first-stage init before anything could
+     * format it, so make sure the data disk's metadata partition holds an
+     * ext4 filesystem (an empty one shipped in the APK).
+     */
+    void ensureMetadataFormatted(Progress p) throws Exception {
+        final long start = 2L << 20;                     // metadata partition offset
+        try (RandomAccessFile r = new RandomAccessFile(dataDisk(), "rw")) {
+            byte[] magic = new byte[2];
+            r.seek(start + 1024 + 56);
+            r.readFully(magic);
+            if ((magic[0] & 0xff) == 0x53 && (magic[1] & 0xff) == 0xEF) return;
+            try (InputStream in = new java.util.zip.GZIPInputStream(ctx.getAssets().open("metadata.ext4.gz"))) {
+                byte[] b = new byte[1 << 16];
+                long off = start;
+                int n;
+                while ((n = in.read(b)) > 0) { r.seek(off); r.write(b, 0, n); off += n; }
+            }
+        }
+        p.onLog("formatted the metadata partition (ext4)");
+    }
 
     // ---- boot ramdisk ----
 

@@ -21,7 +21,13 @@ cp ../gpu/out/libsodioidgpu.so build/apk/lib/arm64-v8a/
 # guest test system: a one-file initramfs with a static self-test init
 mkdir -p build/guest
 aarch64-linux-gnu-gcc -static -O2 -pthread -o build/guest/init guestinit.c
-(cd build/guest && echo init | cpio -o -H newc 2>/dev/null) > build/apk/assets/guest.cpio
+# 32-bit substitution test: a bare ARM ELF32 header and its 64-bit twin
+python3 -c "import struct,sys; e=bytearray(116); e[0:7]=bytes([0x7f,69,76,70,1,1,1]); struct.pack_into('<HHI',e,16,2,40,1); sys.stdout.buffer.write(e)" > build/guest/a32test32
+cp build/guest/init build/guest/a32test64
+chmod 755 build/guest/a32test32 build/guest/a32test64
+(cd build/guest && printf 'init\na32test32\na32test64\n' | cpio -o -H newc 2>/dev/null) > build/apk/assets/guest.cpio
+# empty ext4 for the data disk's metadata partition (see assets-src/README)
+cp assets-src/metadata.ext4.gz build/apk/assets/
 
 $BT/aapt2 compile --dir res -o build/res.zip
 $BT/aapt2 link -o build/base.apk -I "$JAR" --manifest AndroidManifest.xml build/res.zip --debug-mode

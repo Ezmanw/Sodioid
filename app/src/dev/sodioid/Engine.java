@@ -136,7 +136,12 @@ public final class Engine {
             cmd.add(kernel.getAbsolutePath());
             if (androidMode) {
                 // LineageOS 24: the image's own boot line plus our disks/memory.
-                cmd.addAll(new ImageStore(ctx).kernelArgs(false, guestMemMiB()));
+                ImageStore store = new ImageStore(ctx);
+                store.ensureMetadataFormatted(new ImageStore.Progress() {
+                    @Override public void onProgress(String what, long done, long total) { }
+                    @Override public void onLog(String line) { emit(line); }
+                });
+                cmd.addAll(store.kernelArgs(false, guestMemMiB()));
                 // log init's failing system calls (why the linker/init stops)
                 cmd.add("syscall_errors=60");
             } else {
@@ -243,6 +248,9 @@ public final class Engine {
             note("Android started shutting down: " + l.substring(l.indexOf("Got shutdown_command")));
         else if (l.contains("Unknown subsys name"))
             note("The kernel lacks a cgroup controller Android needs: " + l.trim());
+        else if (l.contains("a32: ") && l.contains("32-bit ARM"))
+            note("Android tried to run a 32-bit ARM program; this CPU has no 32-bit mode, so its 64-bit "
+                    + "twin (or a no-op) ran instead. 32-bit-only apps can't run on this phone.");
         else if (l.contains("Attempted to kill init"))
             note("Android's init process exited, which stops the whole guest. The init: lines above say why.");
         else if (l.contains("init: ") && (l.contains("Failed to mount") || l.contains("first stage mount")
