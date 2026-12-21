@@ -1,6 +1,6 @@
 package dev.sodioid;
 
 final class BuildInfo {
-    static final String VERSION = "0.4.9-lineage";
+    static final String VERSION = "0.5.0-lineage";
     private BuildInfo() { }
 }

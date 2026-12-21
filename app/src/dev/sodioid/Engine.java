@@ -113,6 +113,7 @@ public final class Engine {
         androidMode = bootAndroid;
         log.setLength(0);
         diag.clear();
+        gpuCtxSeen = false;
         exitCode = null;
         running = true;
         try { logFile = new FileOutputStream(logPath()); } catch (Exception e) { logFile = null; }
@@ -225,8 +226,12 @@ public final class Engine {
         if (line.startsWith("3D: ") || line.startsWith("3D disabled") || line.contains("3D disabled"))
             ctx.getSharedPreferences("sodioid", Context.MODE_PRIVATE).edit().putBoolean("gpu3d_pending", false).apply();
         if (line.startsWith("3D: virglrenderer up")) note("GPU 3D renderer started: " + line.substring(4));
-        if (line.startsWith("context ") && line.contains("created")) note("The guest opened a GPU context (" + line + ").");
+        if (line.startsWith("context ") && line.contains("created") && !gpuCtxSeen) {
+            gpuCtxSeen = true;
+            note("Android started using the GPU (" + line + ").");
+        }
         emit("[gpu] " + line);
+        scan("[gpu] " + line);
     }
 
     /** RAM for the guest: 4 GiB on phones with 12 GB or more, else 3 GiB. */
@@ -285,8 +290,12 @@ public final class Engine {
             note("Android started zygote (the app runtime).");
         else if (l.contains("init: starting service 'surfaceflinger'"))
             note("Android started SurfaceFlinger (the display system).");
-        else if (l.contains("init: starting service 'bootanim'") || l.contains("sys.boot_completed=1"))
-            note("Android reached late boot: " + l.substring(l.indexOf("init: ") >= 0 ? l.indexOf("init: ") : 0).trim());
+        else if (l.contains("sys.boot_completed=1"))
+            note("Android FINISHED BOOTING (sys.boot_completed=1).");
+        else if (l.contains("[gpu] virgl:") && l.contains("context error reported"))
+            note("The GPU translator reported GL errors for an app's renderer (first: " + l.substring(l.indexOf("virgl:")).trim() + ").");
+        else if (l.contains("[gpu] scanout 0 ->"))
+            note("Android chose a picture for the screen: " + l.substring(l.indexOf("scanout")).trim());
         else if (l.contains("init: Service '") && l.contains("received SIGSEGV"))
             note("Android services are crashing (SIGSEGV), e.g. " + l.substring(l.indexOf("Service '")).trim());
         else if ((l.contains("NetBpfLoad") || l.contains("netbpfload") || l.contains("bpfloader")) && (l.contains("rror") || l.contains("fail") || l.contains("FAIL")))
@@ -313,6 +322,7 @@ public final class Engine {
     }
 
     private String lastInit;
+    private boolean gpuCtxSeen;
     private void note(String s) { if (!diag.contains(s)) diag.add(s); }
 
     private String diagnose(int code) {
