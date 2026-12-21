@@ -292,6 +292,8 @@ public final class Engine {
             note("Android started SurfaceFlinger (the display system).");
         else if (l.contains("sys.boot_completed=1"))
             note("Android FINISHED BOOTING (sys.boot_completed=1).");
+        else if (l.contains("[gpu] Mesa") || l.contains("[gpu] EGL init failed"))
+            note("GPU: " + l.substring(l.indexOf("[gpu]") + 6).trim());
         else if (l.contains("[gpu] virgl:") && l.contains("context error reported"))
             note("The GPU translator reported GL errors for an app's renderer (first: " + l.substring(l.indexOf("virgl:")).trim() + ").");
         else if (l.contains("[gpu] scanout 0 ->"))
@@ -342,6 +344,11 @@ public final class Engine {
         List<Listener> ls;
         synchronized (this) {
             log.append(line).append('\n');
+            // bound memory: keep the first 256 KB and the last ~3 MB
+            if (log.length() > 4_000_000) {
+                log.delete(256_000, log.length() - 3_000_000);
+                log.insert(256_000, "\n(… middle of a very long log dropped to save memory …)\n");
+            }
             ls = new ArrayList<>(listeners);
         }
         try { if (logFile != null) { logFile.write((line + "\n").getBytes()); logFile.flush(); } }

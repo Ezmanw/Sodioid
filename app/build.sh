@@ -17,6 +17,13 @@ cp "$KOUT/stub_exe" build/apk/lib/arm64-v8a/libumlstub.so
 # virtio-gpu backend (see ../gpu/build-android.sh)
 ../gpu/build-android.sh >/dev/null
 cp ../gpu/out/libsodioidgpu.so build/apk/lib/arm64-v8a/
+# Mesa Zink + EGL (desktop GL for the GPU translator), from ../gpu/build-mesa.sh
+if [ -d ../gpu/out/mesa/lib ]; then
+  STRIP=$(ls -d "${ANDROID_HOME:-/opt/android-sdk}"/ndk/* | sort -V | tail -1)/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-strip
+  cp -L ../gpu/out/mesa/lib/libEGL_sodioid.so build/apk/lib/arm64-v8a/libEGL_sodioid.so
+  for g in ../gpu/out/mesa/lib/libgallium-*.so; do cp -L "$g" build/apk/lib/arm64-v8a/; done
+  "$STRIP" build/apk/lib/arm64-v8a/libEGL_sodioid.so build/apk/lib/arm64-v8a/libgallium-*.so
+fi
 
 # guest test system: a one-file initramfs with a static self-test init
 mkdir -p build/guest

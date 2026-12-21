@@ -152,7 +152,7 @@ public class VmActivity extends Activity implements Engine.Listener {
         if (crashScreen) return;
         UiUtil.goFullscreen(this);
         engine.addListener(this);
-        console.setText(engine.logText());
+        console.setText(tail(engine.logText()));
         if (!engine.isRunning() && engine.exitCode() == null) {
             if (new ImageStore(this).installed()) {
                 status.setText("Booting LineageOS 24… (long-press the app icon for the menu)");
@@ -168,6 +168,8 @@ public class VmActivity extends Activity implements Engine.Listener {
         scrollToEnd();
     }
 
+    private static String tail(String s) { return s.length() > 20000 ? s.substring(s.length() - 20000) : s; }
+
     @Override
     protected void onPause() {
         if (engine != null) engine.removeListener(this);
@@ -178,6 +180,9 @@ public class VmActivity extends Activity implements Engine.Listener {
     public void onLine(String line) {
         runOnUiThread(() -> {
             console.append(line + "\n");
+            // keep the on-screen console small: a huge TextView stalls and kills the app
+            CharSequence t = console.getText();
+            if (t.length() > 40000) console.setText(t.subSequence(t.length() - 20000, t.length()));
             if (line.startsWith("[guest]")) status.setText(line + "   (tap: console)");
             // First guest frame: get the console out of the way.
             if (line.startsWith("[gpu] scanout 0 -> resource") && !line.contains("resource 0 "))
@@ -196,7 +201,7 @@ public class VmActivity extends Activity implements Engine.Listener {
         status.setText(ok ? "Guest self-test passed. Long-press the icon → Sodioid menu to copy the log."
                 : "Stopped (code " + code + "). See diagnosis above. Long-press the icon → Sodioid menu.");
         scroll.setVisibility(android.view.View.VISIBLE);
-        console.setText(engine.logText());
+        console.setText(tail(engine.logText()));
         scrollToEnd();
     }
 
