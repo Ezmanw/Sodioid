@@ -39,6 +39,7 @@ public final class Engine {
     private boolean running;
     private Integer exitCode;
     private FileOutputStream logFile;
+    private volatile long lastLine;
 
     private Engine(Context c) { ctx = c; }
 
@@ -91,6 +92,8 @@ public final class Engine {
             cmd.add("initrd=" + guest.getAbsolutePath());
             cmd.add("rdinit=/init");
             cmd.add("con0=fd:0,fd:1");
+            cmd.add("earlyprintk");
+            cmd.add("loglevel=8");
             emit("$ " + String.join(" ", cmd));
 
             ProcessBuilder pb = new ProcessBuilder(cmd);
@@ -99,6 +102,7 @@ public final class Engine {
             pb.environment().put("HOME", ctx.getFilesDir().getAbsolutePath());
             Process p = pb.start();
             synchronized (this) { proc = p; }
+            startWatchdog(p);
             try (BufferedReader r = new BufferedReader(new InputStreamReader(p.getInputStream()))) {
                 String line;
                 while ((line = r.readLine()) != null) {
@@ -162,6 +166,7 @@ public final class Engine {
     }
 
     private void emit(String line) {
+        lastLine = System.currentTimeMillis();
         List<Listener> ls;
         synchronized (this) {
             log.append(line).append('\n');
@@ -171,6 +176,67 @@ public final class Engine {
         catch (Exception ignored) { }
         android.util.Log.i("Sodioid", line);
         for (Listener l : ls) l.onLine(line);
+    }
+
+    /** If the kernel goes quiet, record what its threads are doing. */
+    private void startWatchdog(Process p) {
+        new Thread(() -> {
+            int reports = 0;
+            while (p.isAlive() && reports < 3) {
+                try { Thread.sleep(5000); } catch (InterruptedException e) { return; }
+                if (System.currentTimeMillis() - lastLine < 15000 || !p.isAlive()) continue;
+                reports++;
+                emit("== no output for 15 s: snapshot " + reports + " ==");
+                long pid = pidOf(p);
+                if (pid <= 0) { emit("(could not get the kernel's pid)"); continue; }
+                dumpProcess(pid, "kernel");
+                // guest stub processes are children of the kernel
+                File[] all = new File("/proc").listFiles();
+                if (all != null) for (File d : all) {
+                    String n = d.getName();
+                    if (!n.matches("\\d+")) continue;
+                    String st = read(new File(d, "stat"));
+                    String[] f = afterComm(st);
+                    if (f.length > 1 && f[1].equals(String.valueOf(pid))) dumpProcess(Long.parseLong(n), "child");
+                }
+                note("The kernel stopped making progress (hang). The snapshot shows where each thread was waiting.");
+            }
+        }, "sodioid-watchdog").start();
+    }
+
+    private void dumpProcess(long pid, String role) {
+        File[] tasks = new File("/proc/" + pid + "/task").listFiles();
+        if (tasks == null) { emit("  " + role + " " + pid + ": cannot read /proc"); return; }
+        for (File t : tasks) {
+            String stat = read(new File(t, "stat"));
+            String comm = stat.indexOf('(') >= 0 ? stat.substring(stat.indexOf('(') + 1, stat.lastIndexOf(')')) : "?";
+            String[] f = afterComm(stat);
+            String state = f.length > 0 ? f[0] : "?";
+            emit("  " + role + " " + pid + "/" + t.getName() + " " + comm + " state=" + state
+                    + " wchan=" + read(new File(t, "wchan")).trim()
+                    + " syscall=" + read(new File(t, "syscall")).trim());
+        }
+    }
+
+    private static String[] afterComm(String stat) {
+        int i = stat.lastIndexOf(')');
+        return i < 0 ? new String[0] : stat.substring(i + 2).trim().split(" ");
+    }
+
+    private static String read(File f) {
+        try { return new String(java.nio.file.Files.readAllBytes(f.toPath())); }
+        catch (Throwable t) { return "<" + t.getClass().getSimpleName() + ">"; }
+    }
+
+    private static long pidOf(Process p) {
+        if (Build.VERSION.SDK_INT >= 33) {
+            try { return p.pid(); } catch (Throwable ignored) { }
+        }
+        try {
+            java.lang.reflect.Field f = p.getClass().getDeclaredField("pid");
+            f.setAccessible(true);
+            return f.getInt(p);
+        } catch (Throwable t) { return -1; }
     }
 
     private void copyAsset(String name, File dst) throws Exception {
