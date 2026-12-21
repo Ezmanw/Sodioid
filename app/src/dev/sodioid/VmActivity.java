@@ -162,11 +162,18 @@ public class VmActivity extends Activity implements Engine.Listener {
             }
         } else if (engine.isRunning()) {
             status.setText("Running");
+            if (engine.logText().contains("[gpu] scanout 0 -> blob")) {
+                autoHidden = true;
+                scroll.setVisibility(android.view.View.GONE);
+                status.setText("Android is on screen (tap here for the console)");
+            }
         } else {
             showExit(engine.exitCode());
         }
         scrollToEnd();
     }
+
+    private boolean autoHidden;
 
     private static String tail(String s) { return s.length() > 20000 ? s.substring(s.length() - 20000) : s; }
 
@@ -185,8 +192,13 @@ public class VmActivity extends Activity implements Engine.Listener {
             if (t.length() > 40000) console.setText(t.subSequence(t.length() - 20000, t.length()));
             if (line.startsWith("[guest]")) status.setText(line + "   (tap: console)");
             // First guest frame: get the console out of the way.
-            if (line.startsWith("[gpu] scanout 0 -> resource") && !line.contains("resource 0 "))
+            // Android is showing real frames (a blob scanout): get the console out of the way
+            // once. Tap the bottom bar to bring it back.
+            if (!autoHidden && line.startsWith("[gpu] scanout 0 -> blob")) {
+                autoHidden = true;
                 scroll.setVisibility(android.view.View.GONE);
+                status.setText("Android is on screen (tap here for the console)");
+            }
             scrollToEnd();
         });
     }
