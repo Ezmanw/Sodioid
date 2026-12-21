@@ -3,149 +3,240 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Sodioid home menu mockup</title>
+<title>Sodioid home screen mockup</title>
 <style>
   :root {
     --bg: #1e1712; --card: #2b211a; --card2: #352920; --line: #3e3027;
-    --text: #eee4d8; --dim: #a8998a; --accent: #f6b07a; --accent-ink: #3a2414;
+    --text: #eee4d8; --dim: #a8998a; --accent: #f6b07a; --ink: #3a2414;
     --ok: #8fd19e; --warn: #f2c46d;
   }
   * { box-sizing: border-box; }
   body { margin: 0; background: #0d0a08; color: var(--text);
          font: 15px/1.4 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
-         display: flex; gap: 40px; justify-content: center; align-items: flex-start;
-         flex-wrap: wrap; padding: 32px 16px; }
-  .col { display: flex; flex-direction: column; align-items: center; gap: 12px; }
-  .cap { color: var(--dim); font-size: 13px; }
-  .phone { width: 340px; height: 832px; border-radius: 44px; background: var(--bg);
+         display: flex; justify-content: center; padding: 28px 16px; }
+  .phone { width: 360px; height: 860px; border-radius: 46px; background: var(--bg);
            border: 6px solid #000; position: relative; overflow: hidden;
            box-shadow: 0 0 0 1px #333, 0 20px 60px #0008; }
   .cutout { position: absolute; top: 12px; left: 50%; width: 30px; height: 30px;
-            transform: translateX(-50%); background: #000; border-radius: 50%; z-index: 5; }
-  /* launcher */
-  .wall { position: absolute; inset: 0;
-          background: radial-gradient(circle at 30% 20%, #4a4a4a, #1a1a1a 60%, #0a0a0a); }
-  .popup { position: absolute; left: 24px; top: 470px; width: 290px; background: #3a2c22;
-           border-radius: 22px; padding: 10px; box-shadow: 0 8px 30px #000a; }
-  .popup .row { display: flex; align-items: center; gap: 14px; padding: 10px; border-radius: 14px; }
-  .popup .row.hl { background: #4b392c; }
-  .popup .ic { width: 36px; height: 36px; border-radius: 12px; background: var(--accent);
-               display: grid; place-items: center; color: var(--accent-ink); font-weight: 700; }
-  .popup .ic.g { background: #1d3b2a; color: #5fd49a; }
-  .appicon { position: absolute; left: 40px; top: 640px; text-align: center; width: 90px; }
-  .appicon .sq { width: 76px; height: 76px; margin: 0 auto 6px; border-radius: 26px;
-                 background: #4a2e1f; display: grid; place-items: center; outline: 3px solid var(--accent); }
-  .appicon .sq span { font-size: 34px; }
-  /* home menu */
-  .screen { position: absolute; inset: 0; padding: 58px 18px 18px; overflow: auto; }
-  h1 { margin: 0; font-size: 26px; color: var(--accent); letter-spacing: .3px; }
-  .sub { color: var(--dim); font-size: 13px; margin-bottom: 14px; }
-  .vm { background: var(--card); border-radius: 22px; padding: 16px; margin-bottom: 14px; }
-  .vm .top { display: flex; gap: 12px; align-items: center; }
-  .vm .logo { width: 48px; height: 48px; border-radius: 14px; background: #24402c;
-              display: grid; place-items: center; font-size: 26px; }
-  .vm .name { font-weight: 600; }
-  .pill { display: inline-block; font-size: 11px; padding: 2px 8px; border-radius: 99px;
-          background: #24402c; color: var(--ok); margin-top: 3px; }
-  .vm .stats { display: flex; gap: 8px; margin: 14px 0 12px; }
-  .stat { flex: 1; background: var(--card2); border-radius: 12px; padding: 8px; text-align: center; }
-  .stat b { display: block; font-size: 15px; }
-  .stat small { color: var(--dim); font-size: 11px; }
-  .btns { display: flex; gap: 8px; }
-  .btn { flex: 1; border: 0; border-radius: 14px; padding: 12px; font-weight: 600; font-size: 14px;
+            transform: translateX(-50%); background: #000; border-radius: 50%; z-index: 20; }
+  .page { position: absolute; inset: 0 0 76px; padding: 60px 18px 18px; overflow: auto; display: none; }
+  .page.on { display: block; }
+  h1 { margin: 0 0 2px; font-size: 26px; }
+  .sub { color: var(--dim); font-size: 14px; margin-bottom: 18px; }
+
+  .profile { display: flex; align-items: center; gap: 14px; background: var(--card);
+             border-radius: 22px; padding: 14px; margin-bottom: 12px; cursor: pointer; }
+  .profile:active { background: var(--card2); }
+  .plogo { width: 54px; height: 54px; border-radius: 16px; display: grid; place-items: center;
+           font-size: 28px; flex: none; }
+  .pinfo { flex: 1; min-width: 0; }
+  .pname { font-weight: 600; font-size: 16px; }
+  .pdesc { color: var(--dim); font-size: 12.5px; }
+  .chips { display: flex; gap: 6px; margin-top: 6px; flex-wrap: wrap; }
+  .chip { font-size: 11px; padding: 2px 8px; border-radius: 99px; background: var(--card2); color: var(--dim); }
+  .chip.run { background: #24402c; color: var(--ok); }
+  .dots { width: 40px; height: 40px; border-radius: 50%; border: 0; background: transparent;
+          color: var(--text); font-size: 22px; cursor: pointer; flex: none; }
+  .dots:hover { background: var(--card2); }
+  .add { border: 2px dashed var(--line); border-radius: 22px; padding: 18px; text-align: center;
+         color: var(--dim); cursor: pointer; }
+
+  /* bottom tabs */
+  .tabs { position: absolute; left: 0; right: 0; bottom: 0; height: 76px; background: #261d16;
+          border-top: 1px solid var(--line); display: flex; z-index: 5; }
+  .tab { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center;
+         gap: 3px; font-size: 12px; color: var(--dim); cursor: pointer; }
+  .tab .ic { width: 56px; height: 30px; border-radius: 99px; display: grid; place-items: center; font-size: 17px; }
+  .tab.on { color: var(--text); }
+  .tab.on .ic { background: var(--accent); color: var(--ink); }
+
+  /* ⋮ sheet */
+  .scrim { position: absolute; inset: 0; background: #0009; z-index: 10; display: none; }
+  .scrim.on { display: block; }
+  .sheet { position: absolute; left: 0; right: 0; bottom: 0; background: var(--card);
+           border-radius: 26px 26px 0 0; padding: 10px 18px 22px; z-index: 11;
+           transform: translateY(105%); transition: transform .2s; max-height: 88%; overflow: auto; }
+  .sheet.on { transform: none; }
+  .grab { width: 40px; height: 4px; border-radius: 4px; background: var(--line); margin: 4px auto 12px; }
+  .sheet h2 { margin: 0; font-size: 18px; }
+  .sheet .pdesc { margin-bottom: 12px; }
+  .acts { display: flex; gap: 8px; margin-bottom: 14px; }
+  .btn { flex: 1; border: 0; border-radius: 14px; padding: 11px 6px; font-weight: 600; font-size: 13.5px;
          background: var(--card2); color: var(--text); cursor: pointer; }
-  .btn.primary { background: var(--accent); color: var(--accent-ink); }
-  .group { background: var(--card); border-radius: 22px; margin-bottom: 14px; overflow: hidden; }
-  .group h3 { margin: 0; padding: 12px 16px 4px; font-size: 12px; color: var(--dim);
-              text-transform: uppercase; letter-spacing: .8px; }
-  .item { display: flex; align-items: center; gap: 12px; padding: 12px 16px; border-top: 1px solid var(--line); }
-  .group h3 + .item { border-top: 0; }
+  .btn.primary { background: var(--accent); color: var(--ink); }
+  .group { background: var(--card2); border-radius: 18px; margin-bottom: 12px; overflow: hidden; }
+  .item { display: flex; align-items: center; gap: 12px; padding: 11px 14px; border-top: 1px solid var(--line); }
+  .item:first-child { border-top: 0; }
   .item .t { flex: 1; }
-  .item .t small { display: block; color: var(--dim); font-size: 12px; }
+  .item .t small { display: block; color: var(--dim); font-size: 11.5px; }
   .val { color: var(--accent); font-size: 13px; }
-  .sw { width: 42px; height: 24px; border-radius: 99px; background: #4b3c31; position: relative; flex: none; }
+  .sw { width: 42px; height: 24px; border-radius: 99px; background: #4b3c31; position: relative; flex: none; cursor: pointer; }
   .sw::after { content: ""; position: absolute; top: 3px; left: 3px; width: 18px; height: 18px;
                border-radius: 50%; background: #9a8a7c; transition: .15s; }
   .sw.on { background: var(--accent); }
-  .sw.on::after { left: 21px; background: var(--accent-ink); }
-  .seg { display: flex; background: var(--card2); border-radius: 10px; padding: 2px; }
+  .sw.on::after { left: 21px; background: var(--ink); }
+  .seg { display: flex; background: var(--bg); border-radius: 10px; padding: 2px; }
   .seg span { font-size: 12px; padding: 4px 8px; border-radius: 8px; color: var(--dim); cursor: pointer; }
-  .seg span.on { background: var(--accent); color: var(--accent-ink); font-weight: 600; }
-  .warn { color: var(--warn); }
+  .seg span.on { background: var(--accent); color: var(--ink); font-weight: 600; }
+  .warn { color: var(--warn) !important; }
+  .danger { color: #ff9a8a; }
+
+  /* images + settings */
+  .img { display: flex; gap: 12px; align-items: center; background: var(--card); border-radius: 18px;
+         padding: 12px 14px; margin-bottom: 10px; }
+  .img .t { flex: 1; }
+  .img small { display: block; color: var(--dim); font-size: 12px; }
+  .get { border: 0; border-radius: 99px; padding: 7px 14px; background: var(--card2); color: var(--accent);
+         font-weight: 600; cursor: pointer; }
+  .get.done { color: var(--ok); }
+  .sect { color: var(--dim); font-size: 12px; text-transform: uppercase; letter-spacing: .8px; margin: 14px 4px 8px; }
+  .settings { background: var(--card); border-radius: 20px; overflow: hidden; }
+  .settings .item { border-color: var(--line); }
+
+  .toast { position: absolute; left: 50%; bottom: 96px; transform: translateX(-50%); background: #000c;
+           padding: 8px 16px; border-radius: 99px; font-size: 13px; z-index: 30; display: none; }
 </style>
 </head>
 <body>
+<div class="phone">
+  <div class="cutout"></div>
 
-<div class="col">
-  <div class="phone">
-    <div class="wall"></div>
-    <div class="cutout"></div>
-    <div class="popup">
-      <div class="row hl"><div class="ic">≡</div><div>Sodioid menu</div></div>
-      <div class="row"><div class="ic g">⚙</div><div>App info</div></div>
+  <!-- HOME -->
+  <div class="page on" id="home">
+    <h1>Sodioid</h1>
+    <div class="sub">Which one do you want to open?</div>
+
+    <div class="profile" data-name="Profile 1" data-desc="LineageOS 24 · Android 17">
+      <div class="plogo" style="background:#24402c">🤖</div>
+      <div class="pinfo">
+        <div class="pname">Profile 1</div>
+        <div class="pdesc">LineageOS 24 · Android 17</div>
+        <div class="chips"><span class="chip run">● Running</span><span class="chip">GPU</span><span class="chip">KernelSU</span></div>
+      </div>
+      <button class="dots" aria-label="Profile 1 options">⋮</button>
     </div>
-    <div class="appicon"><div class="sq"><span>🤖</span></div>Sodioid</div>
+
+    <div class="profile" data-name="Profile 2" data-desc="LineageOS 24 · Android 17 + Google Play">
+      <div class="plogo" style="background:#2c3550">▶</div>
+      <div class="pinfo">
+        <div class="pname">Profile 2</div>
+        <div class="pdesc">LineageOS 24 + Google Play</div>
+        <div class="chips"><span class="chip">Stopped</span><span class="chip">GPU</span><span class="chip">Play</span></div>
+      </div>
+      <button class="dots" aria-label="Profile 2 options">⋮</button>
+    </div>
+
+    <div class="profile" data-name="Profile 3" data-desc="Custom GSI · Android 17">
+      <div class="plogo" style="background:#4a2e1f">🧪</div>
+      <div class="pinfo">
+        <div class="pname">Profile 3</div>
+        <div class="pdesc">Custom arm64 GSI</div>
+        <div class="chips"><span class="chip">Stopped</span><span class="chip">Magisk</span></div>
+      </div>
+      <button class="dots" aria-label="Profile 3 options">⋮</button>
+    </div>
+
+    <div class="add" id="add">＋ New profile</div>
   </div>
-  <div class="cap">1. Long-press the icon → "Sodioid menu"<br>(a normal tap boots straight into Android)</div>
-</div>
 
-<div class="col">
-  <div class="phone">
-    <div class="cutout"></div>
-    <div class="screen">
-      <h1>Sodioid</h1>
-      <div class="sub">Android VM · no host root</div>
+  <!-- IMAGES -->
+  <div class="page" id="images">
+    <h1>Images</h1>
+    <div class="sub">System images your profiles can use</div>
+    <div class="img"><div class="plogo" style="background:#24402c;width:44px;height:44px;font-size:22px">🤖</div>
+      <div class="t">LineageOS 24 GSI<small>Android 17 · arm64 · default</small></div><button class="get done">Installed</button></div>
+    <div class="img"><div class="plogo" style="background:#2c3550;width:44px;height:44px;font-size:22px">▶</div>
+      <div class="t">Google Play add-on<small>MindTheGapps · optional</small></div><button class="get">Get</button></div>
+    <div class="img"><div class="plogo" style="background:#3b2a40;width:44px;height:44px;font-size:22px">◆</div>
+      <div class="t">Other arm64 GSI<small>Any Treble GSI file</small></div><button class="get">Import</button></div>
+    <div class="img"><div class="plogo" style="background:#4a2e1f;width:44px;height:44px;font-size:22px">#</div>
+      <div class="t">Root packages<small>Magisk · KernelSU</small></div><button class="get done">Bundled</button></div>
+  </div>
 
-      <div class="vm">
-        <div class="top">
-          <div class="logo">🤖</div>
-          <div>
-            <div class="name">LineageOS 24 · Android 17</div>
-            <span class="pill">● Running · 3m 12s</span>
-          </div>
-        </div>
-        <div class="stats">
-          <div class="stat"><b>4 GB</b><small>RAM</small></div>
-          <div class="stat"><b>8</b><small>cores</small></div>
-          <div class="stat"><b>Adreno</b><small>GPU</small></div>
-        </div>
-        <div class="btns">
-          <button class="btn primary" onclick="this.textContent='Opening…'">Open VM</button>
-          <button class="btn">Restart</button>
-          <button class="btn">Stop</button>
-        </div>
-      </div>
-
-      <div class="group">
-        <h3>Features</h3>
-        <div class="item"><div class="t">GPU acceleration<small>Vulkan on Adreno 830</small></div><div class="sw on"></div></div>
-        <div class="item"><div class="t">Root inside VM</div>
-          <div class="seg"><span>Off</span><span class="on">KernelSU</span><span>Magisk</span></div></div>
-        <div class="item"><div class="t">Google Play<small class="warn">Optional · some apps may fail Play Integrity</small></div><div class="sw"></div></div>
-        <div class="item"><div class="t">Sensor passthrough<small>Coming later</small></div><div class="sw"></div></div>
-      </div>
-
-      <div class="group">
-        <h3>System</h3>
-        <div class="item"><div class="t">System image<small>Any arm64 GSI</small></div><div class="val">LineageOS 24 ›</div></div>
-        <div class="item"><div class="t">Memory</div><div class="val">4 GB ›</div></div>
-        <div class="item"><div class="t">Display</div><div class="val">Native · 120 Hz ›</div></div>
-        <div class="item"><div class="t">Camera cutout passthrough</div><div class="sw on"></div></div>
-      </div>
-
-      <div class="group">
-        <h3>Debug</h3>
-        <div class="item"><div class="t">Boot log<small>Copy or share if launch fails</small></div><div class="val">View ›</div></div>
-      </div>
+  <!-- SETTINGS -->
+  <div class="page" id="settings">
+    <h1>Settings</h1>
+    <div class="sub">Apply to the whole app</div>
+    <div class="sect">Launch</div>
+    <div class="settings">
+      <div class="item"><div class="t">Tapping the icon opens<small>Skip this screen and boot straight in</small></div><div class="val">Profile 1 ›</div></div>
+      <div class="item"><div class="t">Keep VM running in background</div><div class="sw on"></div></div>
+    </div>
+    <div class="sect">Display</div>
+    <div class="settings">
+      <div class="item"><div class="t">Camera cutout passthrough</div><div class="sw on"></div></div>
+      <div class="item"><div class="t">Refresh rate</div><div class="val">120 Hz ›</div></div>
+    </div>
+    <div class="sect">Debug</div>
+    <div class="settings">
+      <div class="item"><div class="t">Show boot log on failure</div><div class="sw on"></div></div>
+      <div class="item"><div class="t">Run device check<small>The probe tests, built in</small></div><div class="val">Run ›</div></div>
+      <div class="item"><div class="t">About Sodioid</div><div class="val">0.2 ›</div></div>
     </div>
   </div>
-  <div class="cap">2. The Sodioid home menu</div>
+
+  <!-- TABS -->
+  <div class="tabs">
+    <div class="tab on" data-p="home"><div class="ic">⌂</div>Home</div>
+    <div class="tab" data-p="images"><div class="ic">▤</div>Images</div>
+    <div class="tab" data-p="settings"><div class="ic">⚙</div>Settings</div>
+  </div>
+
+  <!-- ⋮ SHEET -->
+  <div class="scrim" id="scrim"></div>
+  <div class="sheet" id="sheet">
+    <div class="grab"></div>
+    <h2 id="sname">Profile 1</h2>
+    <div class="pdesc" id="sdesc">LineageOS 24 · Android 17</div>
+    <div class="acts">
+      <button class="btn primary">Open</button>
+      <button class="btn">Restart</button>
+      <button class="btn">Stop</button>
+    </div>
+    <div class="group">
+      <div class="item"><div class="t">GPU acceleration<small>Vulkan on Adreno 830</small></div><div class="sw on"></div></div>
+      <div class="item"><div class="t">Root inside VM</div><div class="seg"><span>Off</span><span class="on">KernelSU</span><span>Magisk</span></div></div>
+      <div class="item"><div class="t">Google Play<small class="warn">Some apps may fail Play Integrity</small></div><div class="sw"></div></div>
+      <div class="item"><div class="t">Sensors<small>Coming later</small></div><div class="sw"></div></div>
+    </div>
+    <div class="group">
+      <div class="item"><div class="t">Memory</div><div class="val">4 GB ›</div></div>
+      <div class="item"><div class="t">CPU cores</div><div class="val">8 ›</div></div>
+      <div class="item"><div class="t">System image</div><div class="val">LineageOS 24 ›</div></div>
+    </div>
+    <div class="group">
+      <div class="item"><div class="t">Boot log</div><div class="val">View ›</div></div>
+      <div class="item"><div class="t">Rename</div><div class="val">›</div></div>
+      <div class="item"><div class="t danger">Delete profile</div><div class="val danger">›</div></div>
+    </div>
+  </div>
+
+  <div class="toast" id="toast"></div>
 </div>
 
 <script>
-  document.querySelectorAll('.sw').forEach(s => s.onclick = () => s.classList.toggle('on'));
-  document.querySelectorAll('.seg').forEach(g => g.querySelectorAll('span').forEach(sp =>
+  const $ = s => document.querySelector(s), $$ = s => document.querySelectorAll(s);
+  const toast = m => { const t = $('#toast'); t.textContent = m; t.style.display = 'block'; setTimeout(() => t.style.display = 'none', 1400); };
+  $$('.tab').forEach(t => t.onclick = () => {
+    $$('.tab').forEach(x => x.classList.remove('on')); t.classList.add('on');
+    $$('.page').forEach(p => p.classList.remove('on')); $('#' + t.dataset.p).classList.add('on');
+  });
+  const close = () => { $('#sheet').classList.remove('on'); $('#scrim').classList.remove('on'); };
+  $('#scrim').onclick = close;
+  $$('.profile').forEach(p => {
+    p.onclick = () => toast('Opening ' + p.dataset.name + '…');
+    p.querySelector('.dots').onclick = e => {
+      e.stopPropagation();
+      $('#sname').textContent = p.dataset.name; $('#sdesc').textContent = p.dataset.desc;
+      $('#sheet').classList.add('on'); $('#scrim').classList.add('on');
+    };
+  });
+  $('#add').onclick = () => toast('New profile…');
+  $$('.sw').forEach(s => s.onclick = () => s.classList.toggle('on'));
+  $$('.seg').forEach(g => g.querySelectorAll('span').forEach(sp =>
     sp.onclick = () => { g.querySelectorAll('span').forEach(x => x.classList.remove('on')); sp.classList.add('on'); }));
+  $$('.get').forEach(b => b.onclick = () => { if (!b.classList.contains('done')) { b.textContent = 'Added'; b.classList.add('done'); } });
+  $$('.btn').forEach(b => b.onclick = () => { toast(b.textContent + ' ' + $('#sname').textContent); close(); });
 </script>
 </body>
 </html>
