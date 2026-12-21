@@ -93,7 +93,17 @@ public final class Engine {
             // GPU device: the kernel connects to this socket (virtio id 16).
             File gpuSock = new File(ctx.getCacheDir(), "gpu.sock");
             android.graphics.Point size = displaySize();
-            int g = Gpu.nativeStart(this, gpuSock.getAbsolutePath(), size.x, size.y);
+            // 3D crash guard: if the last 3D start never reported success, the
+            // app died in it, so run 2D this time.
+            android.content.SharedPreferences pr = ctx.getSharedPreferences("sodioid", Context.MODE_PRIVATE);
+            boolean allow3d = !pr.getBoolean("gpu3d_pending", false);
+            if (!allow3d) {
+                emit("gpu: the previous 3D start crashed the app; using 2D this time");
+                note("The GPU's 3D renderer crashed the app on its last start, so this boot uses 2D. "
+                        + "Send the log; the next start tries 3D again.");
+            }
+            pr.edit().putBoolean("gpu3d_pending", allow3d).commit();
+            int g = Gpu.nativeStart(this, gpuSock.getAbsolutePath(), size.x, size.y, allow3d);
             emit("gpu: backend " + (g == 0 ? "listening, display " + size.x + "x" + size.y : "failed: " + g));
 
             List<String> cmd = new ArrayList<>();
@@ -152,6 +162,10 @@ public final class Engine {
     /** Log lines from the native GPU backend. */
     @SuppressWarnings("unused")
     void onGpuLog(String line) {
+        if (line.startsWith("3D: ") || line.startsWith("3D disabled") || line.contains("3D disabled"))
+            ctx.getSharedPreferences("sodioid", Context.MODE_PRIVATE).edit().putBoolean("gpu3d_pending", false).apply();
+        if (line.startsWith("3D: virglrenderer up")) note("GPU 3D renderer started: " + line.substring(4));
+        if (line.startsWith("context ") && line.contains("created")) note("The guest opened a GPU context (" + line + ").");
         emit("[gpu] " + line);
     }
 
