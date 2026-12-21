@@ -163,6 +163,12 @@ public final class Engine {
                 else android.system.Os.unsetenv("SODIOID_GPU_GLES");
             } catch (Exception ignored) { }
             pr.edit().putBoolean("gpu3d_pending", allow3d).putString("gpu3d_try", mode).commit();
+            try {
+                android.util.DisplayMetrics dm = ctx.getResources().getDisplayMetrics();
+                int wmm = Math.round(size.x / dm.xdpi * 25.4f), hmm = Math.round(size.y / dm.ydpi * 25.4f);
+                android.system.Os.setenv("SODIOID_DISPLAY_MM", wmm + "," + hmm, true);
+                emit("gpu: screen " + size.x + "x" + size.y + ", " + wmm + "x" + hmm + " mm, density " + dm.densityDpi);
+            } catch (Exception ignored) { }
             int g = Gpu.nativeStart(this, gpuSock.getAbsolutePath(), size.x, size.y, allow3d);
             emit("gpu: backend " + (g == 0 ? "listening, display " + size.x + "x" + size.y : "failed: " + g));
 
@@ -178,6 +184,8 @@ public final class Engine {
                 cmd.addAll(store.kernelArgs(false, guestMemMiB()));
                 // log init's failing system calls (why the linker/init stops)
                 cmd.add("syscall_errors=60");
+                // Android reads ro.sf.lcd_density from this (the image copies it at early-init)
+                cmd.add("androidboot.lcd_density=" + ctx.getResources().getDisplayMetrics().densityDpi);
             } else {
                 cmd.add("mem=1024M");
                 cmd.add("initrd=" + guest.getAbsolutePath());
