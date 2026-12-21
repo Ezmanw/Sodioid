@@ -111,6 +111,8 @@ public final class Engine {
             if (androidMode) {
                 // LineageOS 24: the image's own boot line plus our disks/memory.
                 cmd.addAll(new ImageStore(ctx).kernelArgs(false, guestMemMiB()));
+                // log init's failing system calls (why the linker/init stops)
+                cmd.add("syscall_errors=300");
             } else {
                 cmd.add("mem=1024M");
                 cmd.add("initrd=" + guest.getAbsolutePath());

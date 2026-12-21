@@ -4033,6 +4033,57 @@ index cbafaa684..79fde4f9b 100644
  #endif
  			BPF_JUMP(BPF_JMP | BPF_JEQ | BPF_K, __NR_rt_sigreturn,
  				 1, 0),
+diff --git a/arch/um/kernel/skas/syscall.c b/arch/um/kernel/skas/syscall.c
+index 8914ca587..b64ea0567 100644
+--- a/arch/um/kernel/skas/syscall.c
++++ b/arch/um/kernel/skas/syscall.c
+@@ -4,6 +4,8 @@
+  */
+ 
+ #include <linux/kernel.h>
++#include <linux/init.h>
++#include <linux/kstrtox.h>
+ #include <linux/ptrace.h>
+ #include <linux/seccomp.h>
+ #include <kern_util.h>
+@@ -14,6 +16,20 @@
+ #include <asm/unistd.h>
+ #include <asm/delay.h>
+ 
++/*
++ * syscall_errors=N: log the first N failing system calls of init (pid 1),
++ * which shows why Android's init or its dynamic linker gave up.
++ */
++static int syscall_errors_left;
++
++static int __init syscall_errors_setup(char *s)
++{
++	if (kstrtoint(s, 0, &syscall_errors_left))
++		syscall_errors_left = 200;
++	return 1;
++}
++__setup("syscall_errors=", syscall_errors_setup);
++
+ void handle_syscall(struct uml_pt_regs *r)
+ {
+ 	struct pt_regs *regs = container_of(r, struct pt_regs, regs);
+@@ -55,6 +71,16 @@ void handle_syscall(struct uml_pt_regs *r)
+ 
+ 		PT_REGS_SET_SYSCALL_RETURN(regs, ret);
+ 
++		if (unlikely(syscall_errors_left > 0) && IS_ERR_VALUE(ret) &&
++		    task_tgid_nr(current) == 1 && ret != -EAGAIN && ret != -EINTR) {
++			syscall_errors_left--;
++			pr_info("init(%d %s) syscall %d (%#lx, %#lx, %#lx, %#lx) = %ld\n",
++				task_pid_nr(current), current->comm, syscall,
++				UPT_SYSCALL_ARG1(&regs->regs), UPT_SYSCALL_ARG2(&regs->regs),
++				UPT_SYSCALL_ARG3(&regs->regs), UPT_SYSCALL_ARG4(&regs->regs),
++				(long)ret);
++		}
++
+ 		/*
+ 		 * An error value here can be some form of -ERESTARTSYS
+ 		 * and then we'd just loop. Make any error syscalls take
 diff --git a/arch/um/kernel/trap.c b/arch/um/kernel/trap.c
 index 5b80a3a89..2324b44e7 100644
 --- a/arch/um/kernel/trap.c
