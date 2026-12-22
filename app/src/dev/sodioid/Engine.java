@@ -108,9 +108,14 @@ public final class Engine {
 
     public synchronized boolean isAndroid() { return androidMode; }
 
+    /** Android's own frames (not the kernel's console) are on the screen. */
+    private volatile boolean drawing;
+    public boolean guestDrawing() { return drawing; }
+
     public synchronized void start(boolean bootAndroid) {
         if (running) return;
         androidMode = bootAndroid;
+        drawing = false;
         log.setLength(0);
         diag.clear();
         gpuCtxSeen = false;
@@ -172,6 +177,11 @@ public final class Engine {
             int g = Gpu.nativeStart(this, gpuSock.getAbsolutePath(), size.x, size.y, allow3d);
             emit("gpu: backend " + (g == 0 ? "listening, display " + size.x + "x" + size.y : "failed: " + g));
 
+            File touchSock = new File(ctx.getCacheDir(), "touch.sock");
+            File keySock = new File(ctx.getCacheDir(), "keys.sock");
+            int in = Gpu.nativeStartInput(touchSock.getAbsolutePath(), keySock.getAbsolutePath());
+            if (in != 0) emit("input: touchscreen failed: " + in);
+
             List<String> cmd = new ArrayList<>();
             cmd.add(kernel.getAbsolutePath());
             if (androidMode) {
@@ -197,6 +207,10 @@ public final class Engine {
             cmd.add("uml_dir=" + umlDir.getAbsolutePath());
             cmd.add("con0=fd:0,fd:1");
             if (g == 0) cmd.add("virtio_uml.device=" + gpuSock.getAbsolutePath() + ":16");
+            if (in == 0) {
+                cmd.add("virtio_uml.device=" + touchSock.getAbsolutePath() + ":18");
+                cmd.add("virtio_uml.device=" + keySock.getAbsolutePath() + ":18");
+            }
             cmd.add("earlyprintk");
             emit("$ " + String.join(" ", cmd));
 
@@ -239,6 +253,7 @@ public final class Engine {
     /** Log lines from the native GPU backend. */
     @SuppressWarnings("unused")
     void onGpuLog(String line) {
+        if (line.startsWith("scanout 0 -> blob")) drawing = true;
         if (line.startsWith("3D: ") || line.startsWith("3D disabled") || line.contains("3D disabled"))
             ctx.getSharedPreferences("sodioid", Context.MODE_PRIVATE).edit().putBoolean("gpu3d_pending", false).apply();
         if (line.startsWith("virglrenderer init failed")) {

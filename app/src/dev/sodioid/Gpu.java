@@ -15,4 +15,15 @@ final class Gpu {
     static native void nativeSetSurface(Surface surface);
 
     static native long nativeFrames();
+
+    /** The guest's touchscreen and side keys (virtio id 18); returns 0 or -errno. */
+    static native int nativeStartInput(String touchSocket, String keySocket);
+
+    static final int MOVE = 0, DOWN = 1, UP = 2, CANCEL = 3;
+    /** Coordinates 0..32767 on both axes, slots 0..9. */
+    static native void nativeTouch(int slot, int x, int y, int action);
+
+    /** A Linux key code. */
+    static native void nativeKey(int code, boolean pressed);
+    static final int KEY_VOLUMEDOWN = 114, KEY_VOLUMEUP = 115, KEY_BACK = 158;
 }

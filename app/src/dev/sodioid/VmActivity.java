@@ -22,6 +22,7 @@ public class VmActivity extends Activity implements Engine.Listener {
     private TextView console;
     private TextView status;
     private ScrollView scroll;
+    private TextView splash;
     private Engine engine;
     private boolean crashScreen;
     private android.widget.LinearLayout setup;
@@ -52,6 +53,7 @@ public class VmActivity extends Activity implements Engine.Listener {
             @Override public void surfaceChanged(android.view.SurfaceHolder h, int f, int w, int hh) { Gpu.nativeSetSurface(h.getSurface()); }
             @Override public void surfaceDestroyed(android.view.SurfaceHolder h) { Gpu.nativeSetSurface(null); }
         });
+        screen.setOnTouchListener((v, e) -> { sendTouch(v, e); return true; });
         root.addView(screen, new FrameLayout.LayoutParams(-1, -1));
 
         scroll = new ScrollView(this);
@@ -71,9 +73,14 @@ public class VmActivity extends Activity implements Engine.Listener {
         status.setPadding(24, 16, 24, 16);
         FrameLayout.LayoutParams sp = new FrameLayout.LayoutParams(-1, -2, android.view.Gravity.BOTTOM);
         root.addView(status, sp);
-        // Tap the status line to show/hide the console over the guest screen.
-        status.setOnClickListener(v -> scroll.setVisibility(
-                scroll.getVisibility() == android.view.View.VISIBLE ? android.view.View.GONE : android.view.View.VISIBLE));
+        // A bare "starting" line until Android draws; then nothing but the guest.
+        splash = new TextView(this);
+        splash.setTextColor(Color.rgb(0x9a, 0x94, 0x8c));
+        splash.setTextSize(15);
+        splash.setGravity(android.view.Gravity.CENTER);
+        splash.setBackgroundColor(Color.BLACK);
+        splash.setText("Starting LineageOS…");
+        root.addView(splash, new FrameLayout.LayoutParams(-1, -1));
         // First run: set up the LineageOS image (Wi-Fi download) or run the self-test.
         setup = new android.widget.LinearLayout(this);
         setup.setOrientation(android.widget.LinearLayout.VERTICAL);
@@ -101,7 +108,7 @@ public class VmActivity extends Activity implements Engine.Listener {
         android.widget.Button selfTest = new android.widget.Button(this);
         selfTest.setText("Run the engine self-test instead");
         selfTest.setAllCaps(false);
-        selfTest.setOnClickListener(v -> { setup.setVisibility(android.view.View.GONE); engine.start(false); });
+        selfTest.setOnClickListener(v -> { setup.setVisibility(android.view.View.GONE); engine.start(false); showGuest(); });
         setup.addView(selfTest);
         setup.setVisibility(android.view.View.GONE);
         root.addView(setup, new FrameLayout.LayoutParams(-1, -1));
@@ -155,13 +162,13 @@ public class VmActivity extends Activity implements Engine.Listener {
         console.setText(tail(engine.logText()));
         if (!engine.isRunning() && engine.exitCode() == null) {
             if (new ImageStore(this).installed()) {
-                status.setText("Booting LineageOS 24… (long-press the app icon for the menu)");
                 engine.start(true);
+                showGuest();
             } else if (!installing) {
                 setup.setVisibility(android.view.View.VISIBLE);
             }
         } else if (engine.isRunning()) {
-            status.setText("Running");
+            showGuest();
         } else {
             showExit(engine.exitCode());
         }
@@ -183,10 +190,8 @@ public class VmActivity extends Activity implements Engine.Listener {
             // keep the on-screen console small: a huge TextView stalls and kills the app
             CharSequence t = console.getText();
             if (t.length() > 40000) console.setText(t.subSequence(t.length() - 20000, t.length()));
-            if (line.startsWith("[guest]")) status.setText(line + "   (tap: console)");
-            // First guest frame: get the console out of the way.
-            if (line.startsWith("[gpu] scanout 0 -> resource") && !line.contains("resource 0 "))
-                scroll.setVisibility(android.view.View.GONE);
+            if (line.startsWith("[guest]")) status.setText(line);
+            if (splash.getVisibility() == android.view.View.VISIBLE && engine.guestDrawing()) showGuest();
             scrollToEnd();
         });
     }
@@ -196,7 +201,52 @@ public class VmActivity extends Activity implements Engine.Listener {
         runOnUiThread(() -> showExit(code));
     }
 
+    /** The guest fills the screen; the console is only for the self-test and for failures. */
+    private void showGuest() {
+        boolean guest = engine.isAndroid();
+        boolean drawing = engine.guestDrawing();
+        scroll.setVisibility(guest ? android.view.View.GONE : android.view.View.VISIBLE);
+        status.setVisibility(guest ? android.view.View.GONE : android.view.View.VISIBLE);
+        splash.setVisibility(guest && !drawing ? android.view.View.VISIBLE : android.view.View.GONE);
+        // Nobody touches the phone during the boot: don't let it fall asleep.
+        if (guest && !drawing) getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+        else getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+    }
+
+    private static void sendTouch(android.view.View v, android.view.MotionEvent e) {
+        int action = e.getActionMasked(), index = e.getActionIndex();
+        for (int i = 0; i < e.getPointerCount(); i++) {
+            int what;
+            if (action == android.view.MotionEvent.ACTION_CANCEL) what = Gpu.CANCEL;
+            else if (action == android.view.MotionEvent.ACTION_MOVE) what = Gpu.MOVE;
+            else if (i != index) continue;
+            else if (action == android.view.MotionEvent.ACTION_DOWN
+                    || action == android.view.MotionEvent.ACTION_POINTER_DOWN) what = Gpu.DOWN;
+            else if (action == android.view.MotionEvent.ACTION_UP
+                    || action == android.view.MotionEvent.ACTION_POINTER_UP)
+                what = (e.getFlags() & android.view.MotionEvent.FLAG_CANCELED) != 0 ? Gpu.CANCEL : Gpu.UP;
+            else continue;
+            Gpu.nativeTouch(e.getPointerId(i), Math.round(e.getX(i) * 32767f / Math.max(1, v.getWidth() - 1)),
+                    Math.round(e.getY(i) * 32767f / Math.max(1, v.getHeight() - 1)), what);
+        }
+    }
+
+    /** Back belongs to the guest while it is on screen. */
+    @Override
+    @SuppressWarnings("deprecation")
+    public void onBackPressed() {
+        if (crashScreen || engine == null || !engine.isRunning() || !engine.isAndroid()) {
+            super.onBackPressed();
+            return;
+        }
+        Gpu.nativeKey(Gpu.KEY_BACK, true);
+        Gpu.nativeKey(Gpu.KEY_BACK, false);
+    }
+
     private void showExit(Integer code) {
+        splash.setVisibility(android.view.View.GONE);
+        status.setVisibility(android.view.View.VISIBLE);
+        getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
         boolean ok = engine.logText().contains("[guest] RESULT: ALL PASS");
         status.setText(ok ? "Guest self-test passed. Long-press the icon → Sodioid menu to copy the log."
                 : "Stopped (code " + code + "). See diagnosis above. Long-press the icon → Sodioid menu.");
@@ -227,8 +277,8 @@ public class VmActivity extends Activity implements Engine.Listener {
                 });
                 runOnUiThread(() -> {
                     setup.setVisibility(android.view.View.GONE);
-                    status.setText("Booting LineageOS 24…");
                     engine.start(true);
+                    showGuest();
                 });
             } catch (Throwable t) {
                 String msg = t.getMessage() != null ? t.getMessage() : t.toString();
