@@ -207,7 +207,6 @@ public final class Engine {
                 // The app manages Android through adb on the private channel; nothing else can reach it
                 cmd.add("androidboot.kernarium.adb_auth=0");
                 cmd.add("androidboot.kernarium.adb_tcp=0");
-                if (vs == 0) cmd.add("virtio_uml.device=" + vsock.getAbsolutePath() + ":19");
             } else {
                 cmd.add("mem=1024M");
                 cmd.add("initrd=" + guest.getAbsolutePath());
@@ -219,11 +218,14 @@ public final class Engine {
             cmd.add("stub_exe=" + stub.getAbsolutePath());
             cmd.add("uml_dir=" + umlDir.getAbsolutePath());
             cmd.add("con0=fd:0,fd:1");
+            // The GPU has to be the first virtio device: the image's SELinux policy labels
+            // virtio-uml.0 as the GPU, and only that label lets SurfaceFlinger use it.
             if (g == 0) cmd.add("virtio_uml.device=" + gpuSock.getAbsolutePath() + ":16");
             if (in == 0) {
                 cmd.add("virtio_uml.device=" + touchSock.getAbsolutePath() + ":18");
                 cmd.add("virtio_uml.device=" + keySock.getAbsolutePath() + ":18");
             }
+            if (vs == 0) cmd.add("virtio_uml.device=" + vsock.getAbsolutePath() + ":19");
             cmd.add("earlyprintk");
             emit("$ " + String.join(" ", cmd));
 
