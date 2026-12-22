@@ -43,6 +43,10 @@ public class VmActivity extends Activity implements Engine.Listener {
             return;
         }
 
+        sensors = (android.hardware.SensorManager) getSystemService(SENSOR_SERVICE);
+        hinge = sensors.getDefaultSensor(android.hardware.Sensor.TYPE_HINGE_ANGLE);
+
+        engine = Engine.get(this);
         FrameLayout root = new FrameLayout(this);
         root.setBackgroundColor(Color.BLACK);
 
@@ -54,7 +58,24 @@ public class VmActivity extends Activity implements Engine.Listener {
             @Override public void surfaceDestroyed(android.view.SurfaceHolder h) { Gpu.nativeSetSurface(null); }
         });
         screen.setOnTouchListener((v, e) -> { sendTouch(v, e); return true; });
-        root.addView(screen, new FrameLayout.LayoutParams(-1, -1));
+        root.addView(screen, new FrameLayout.LayoutParams(-1, -1, android.view.Gravity.CENTER));
+        // Another shape of screen (the flip's cover) shows the guest whole, not stretched
+        root.addOnLayoutChangeListener((v, l, t, r, bt, ol, ot, or, ob) -> {
+            android.graphics.Point g = engine.guestSize();
+            int w = r - l, h = bt - t;
+            if (g == null || w <= 0 || h <= 0) return;
+            float scale = Math.min(w / (float) g.x, h / (float) g.y);
+            int sw = Math.round(g.x * scale), sh = Math.round(g.y * scale);
+            if (w - sw < w / 50) sw = w;
+            if (h - sh < h / 50) sh = h;
+            FrameLayout.LayoutParams p = (FrameLayout.LayoutParams) screen.getLayoutParams();
+            int nw = sw == w ? -1 : sw, nh = sh == h ? -1 : sh;
+            if (p.width != nw || p.height != nh) {
+                p.width = nw;
+                p.height = nh;
+                v.post(() -> screen.setLayoutParams(p));
+            }
+        });
 
         scroll = new ScrollView(this);
         scroll.setBackgroundColor(Color.argb(0xb0, 0, 0, 0));
@@ -158,6 +179,10 @@ public class VmActivity extends Activity implements Engine.Listener {
         super.onResume();
         if (crashScreen) return;
         UiUtil.goFullscreen(this);
+        QuietMode.enter(this);
+        engine.setEdges(UiUtil.edges(this));
+        if (hinge != null) sensors.registerListener(onHinge, hinge, android.hardware.SensorManager.SENSOR_DELAY_NORMAL);
+        if (closed) { closed = false; engine.folded(false); }
         engine.addListener(this);
         console.setText(tail(engine.logText()));
         if (!engine.isRunning() && engine.exitCode() == null) {
@@ -180,7 +205,45 @@ public class VmActivity extends Activity implements Engine.Listener {
     @Override
     protected void onPause() {
         if (engine != null) engine.removeListener(this);
+        if (!crashScreen) QuietMode.leave(this);
         super.onPause();
+    }
+
+    /** Folding the phone shut stops the activity: lock the guest too, and wake it when opened. */
+    private android.hardware.SensorManager sensors;
+    private android.hardware.Sensor hinge;
+    private float angle = 180;
+    private boolean closed;
+    private final android.hardware.SensorEventListener onHinge = new android.hardware.SensorEventListener() {
+        @Override public void onSensorChanged(android.hardware.SensorEvent e) {
+            angle = e.values[0];
+            if (stopped) foldCheck();
+        }
+        @Override public void onAccuracyChanged(android.hardware.Sensor s, int a) { }
+    };
+    private boolean stopped;
+
+    private void foldCheck() {
+        if (!closed && angle < 20) { closed = true; engine.folded(true); }
+    }
+
+    @Override
+    protected void onStart() {
+        super.onStart();
+        stopped = false;
+    }
+
+    @Override
+    protected void onStop() {
+        stopped = true;
+        if (hinge != null) foldCheck();
+        super.onStop();
+    }
+
+    @Override
+    protected void onDestroy() {
+        if (sensors != null) sensors.unregisterListener(onHinge);
+        super.onDestroy();
     }
 
     @Override
@@ -208,8 +271,8 @@ public class VmActivity extends Activity implements Engine.Listener {
         scroll.setVisibility(guest ? android.view.View.GONE : android.view.View.VISIBLE);
         status.setVisibility(guest ? android.view.View.GONE : android.view.View.VISIBLE);
         splash.setVisibility(guest && !drawing ? android.view.View.VISIBLE : android.view.View.GONE);
-        // Nobody touches the phone during the boot: don't let it fall asleep.
-        if (guest && !drawing) getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+        // The guest is meant to stay on for as long as it is in front.
+        if (guest) getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
         else getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
     }
 

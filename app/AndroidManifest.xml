@@ -1,11 +1,16 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     package="dev.sodioid"
-    android:versionCode="36"
-    android:versionName="0.7.0-lineage">
+    android:versionCode="37"
+    android:versionName="0.8.0-lineage">
 
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+
+    <uses-permission android:name="android.permission.VIBRATE" />
+    <uses-permission android:name="android.permission.ACCESS_NOTIFICATION_POLICY" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
 
     <uses-sdk android:minSdkVersion="31" android:targetSdkVersion="35" />
 
@@ -36,5 +41,21 @@
             android:name=".MenuActivity"
             android:exported="true"
             android:label="Sodioid menu" />
+
+        <service android:name=".VmService" android:exported="false" android:foregroundServiceType="specialUse">
+            <property android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE" android:value="Runs the virtual machine" />
+        </service>
+
+        <!-- The guest's storage in the Files app -->
+        <provider
+            android:name=".GuestFiles"
+            android:authorities="dev.sodioid.files"
+            android:exported="true"
+            android:grantUriPermissions="true"
+            android:permission="android.permission.MANAGE_DOCUMENTS">
+            <intent-filter>
+                <action android:name="android.content.action.DOCUMENTS_PROVIDER" />
+            </intent-filter>
+        </provider>
     </application>
 </manifest>

@@ -8,6 +8,8 @@ case $T in
  cube) timeout 12 kmscube -M rgba 2>&1 | head -40 ;;
  info) EGL_PLATFORM=surfaceless timeout 30 eglinfo -B 2>&1 | head -40 ;;
  glmark) timeout 40 glmark2-es2-drm -b texture:duration=4 -b shadow:duration=4 -b desktop:duration=4 2>&1 | tail -20 ;;
+ smp) /home/user/work/x86/smptest 3 ;;
+ vs) python3 -I /home/user/work/x86/vsecho.py ;;
  ev) python3 -I /home/user/work/x86/evtest.py ;;
 esac
 echo "[guest] done $T"; echo o > /proc/sysrq-trigger; sleep 5

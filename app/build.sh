@@ -37,8 +37,8 @@ chmod 755 build/guest/a32test32 build/guest/a32test64
 cp assets-src/metadata.ext4.gz build/apk/assets/
 
 $BT/aapt2 compile --dir res -o build/res.zip
-$BT/aapt2 link -o build/base.apk -I "$JAR" --manifest AndroidManifest.xml build/res.zip --debug-mode
-javac -nowarn --release 11 -cp "$JAR" -d build/classes $(find src -name '*.java')
+$BT/aapt2 link -o build/base.apk -I "$JAR" --manifest AndroidManifest.xml build/res.zip --debug-mode --java build/gen
+javac -nowarn --release 11 -cp "$JAR" -d build/classes $(find src build/gen -name '*.java')
 $BT/d8 --min-api 29 --lib "$JAR" --output build/dex $(find build/classes -name '*.class')
 
 cp build/base.apk build/unsigned.apk

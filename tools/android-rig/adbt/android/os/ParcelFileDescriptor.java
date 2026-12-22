@@ -1,0 +1,5 @@
+package android.os; import java.io.*; import java.net.*;
+public class ParcelFileDescriptor { Socket s; public static ParcelFileDescriptor adoptFd(int port){ParcelFileDescriptor p=new ParcelFileDescriptor();try{p.s=new Socket("127.0.0.1",port);}catch(IOException e){throw new RuntimeException(e);}return p;}
+public ParcelFileDescriptor dup(){return this;} public void close() throws IOException{s.close();}
+public static class AutoCloseInputStream extends FilterInputStream{public AutoCloseInputStream(ParcelFileDescriptor p){super(get(p));}static InputStream get(ParcelFileDescriptor p){try{return p.s.getInputStream();}catch(IOException e){throw new RuntimeException(e);}}}
+public static class AutoCloseOutputStream extends OutputStream{OutputStream o;public AutoCloseOutputStream(ParcelFileDescriptor p){try{o=p.s.getOutputStream();}catch(IOException e){throw new RuntimeException(e);}}public void write(int b)throws IOException{o.write(b);}public void write(byte[] b,int a,int n)throws IOException{o.write(b,a,n);}}}

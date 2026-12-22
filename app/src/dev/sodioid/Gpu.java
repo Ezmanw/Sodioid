@@ -26,4 +26,9 @@ final class Gpu {
     /** A Linux key code. */
     static native void nativeKey(int code, boolean pressed);
     static final int KEY_VOLUMEDOWN = 114, KEY_VOLUMEUP = 115, KEY_BACK = 158;
+
+    /** The private channel to services inside the guest (virtio id 19); 0 or -errno. */
+    static native int nativeStartVsock(String socket);
+    /** A stream socket to a port in the guest, or -1 if the guest isn't up. */
+    static native int nativeVsockConnect(int port);
 }

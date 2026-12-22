@@ -1,11 +1,78 @@
+diff --git a/arch/arm64/um/shared/sysdep/kernel-offsets.h b/arch/arm64/um/shared/sysdep/kernel-offsets.h
+new file mode 100644
+index 000000000..2e7f079f0
+--- /dev/null
++++ b/arch/arm64/um/shared/sysdep/kernel-offsets.h
+@@ -0,0 +1,16 @@
++/* SPDX-License-Identifier: GPL-2.0 */
++#include <linux/stddef.h>
++#include <linux/sched.h>
++#include <linux/elf.h>
++#include <linux/crypto.h>
++#include <linux/kbuild.h>
++#include <linux/audit.h>
++#include <asm/mman.h>
++#include <asm/seccomp.h>
++
++void foo(void);
++
++void foo(void)
++{
++#include <common-offsets.h>
++}
+diff --git a/arch/um/configs/arm64_android_defconfig b/arch/um/configs/arm64_android_defconfig
+index 9f2913c20..26072cf10 100644
+--- a/arch/um/configs/arm64_android_defconfig
++++ b/arch/um/configs/arm64_android_defconfig
+@@ -542,5 +542,3 @@ CONFIG_ASYMMETRIC_PUBLIC_KEY_SUBTYPE=y
+ CONFIG_X509_CERTIFICATE_PARSER=y
+ CONFIG_NFT_COMPAT=y
+ CONFIG_DRM_VIRTIO_GPU_STANDARD_FORMATS=y
+-CONFIG_SMP=y
+-CONFIG_NR_CPUS=8
+diff --git a/arch/um/configs/arm64_defconfig b/arch/um/configs/arm64_defconfig
+index 2a4d47b8f..58ee7483d 100644
+--- a/arch/um/configs/arm64_defconfig
++++ b/arch/um/configs/arm64_defconfig
+@@ -36,5 +36,3 @@ CONFIG_DEBUG_KERNEL=y
+ CONFIG_DEBUG_INFO_NONE=y
+ CONFIG_EARLY_PRINTK=y
+ CONFIG_FRAME_POINTER=y
+-CONFIG_SMP=y
+-CONFIG_NR_CPUS=8
+diff --git a/arch/um/kernel/asm-offsets.c b/arch/um/kernel/asm-offsets.c
+index e4b924d7f..d620b6f6d 100644
+--- a/arch/um/kernel/asm-offsets.c
++++ b/arch/um/kernel/asm-offsets.c
+@@ -44,8 +44,6 @@ void foo(void)
+ 	DEFINE(HOSTFS_ATTR_ATIME_SET, ATTR_ATIME_SET);
+ 	DEFINE(HOSTFS_ATTR_MTIME_SET, ATTR_MTIME_SET);
+ 
+-#ifdef CONFIG_X86
+ 	DEFINE(ALT_INSTR_SIZE, sizeof(struct alt_instr));
+ 	DEFINE(EXTABLE_SIZE,   sizeof(struct exception_table_entry));
+-#endif
+ }
+diff --git a/arch/um/kernel/smp.c b/arch/um/kernel/smp.c
+index 7a2f0e9ac..f1e52b734 100644
+--- a/arch/um/kernel/smp.c
++++ b/arch/um/kernel/smp.c
+@@ -20,7 +20,6 @@
+ #include <init.h>
+ #include <kern.h>
+ #include <os.h>
+-#include <skas.h>
+ #include <smp.h>
+ 
+ enum {
 diff --git a/arch/x86/um/Kconfig b/arch/x86/um/Kconfig
-index 986045d5e..c81744798 100644
+index bdd7c8e39..999dbc2dd 100644
 --- a/arch/x86/um/Kconfig
 +++ b/arch/x86/um/Kconfig
-@@ -11,6 +11,25 @@ config UML_X86
- 	select ARCH_BINFMT_ELF_EXTRA_PHDRS if X86_32
+@@ -13,6 +13,25 @@ config UML_X86
  	select DCACHE_WORD_ACCESS
  	select HAVE_EFFICIENT_UNALIGNED_ACCESS
+ 	select UML_SUBARCH_SUPPORTS_SMP if X86_CX8
 +	select HAVE_PERF_EVENTS
 +	select HAVE_ARCH_MMAP_RND_BITS if 64BIT
 +	select HAVE_ARCH_MMAP_RND_COMPAT_BITS if 64BIT

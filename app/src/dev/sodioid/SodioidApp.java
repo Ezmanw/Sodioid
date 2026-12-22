@@ -7,5 +7,6 @@ public class SodioidApp extends Application {
     public void onCreate() {
         super.onCreate();
         CrashLog.install(this);
+        try { QuietMode.leave(this); } catch (RuntimeException ignored) { }
     }
 }

@@ -150,6 +150,7 @@ public final class Engine {
             // GPU device: the kernel connects to this socket (virtio id 16).
             File gpuSock = new File(ctx.getCacheDir(), "gpu.sock");
             android.graphics.Point size = displaySize();
+            guestDisplay = size;
             // 3D crash guard: if the last 3D start never reported success, the
             // app died in it. After a crash in Mesa Zink use Android's GLES;
             // after a crash in that too, use 2D.
@@ -182,6 +183,10 @@ public final class Engine {
             int in = Gpu.nativeStartInput(touchSock.getAbsolutePath(), keySock.getAbsolutePath());
             if (in != 0) emit("input: touchscreen failed: " + in);
 
+            File vsock = new File(ctx.getCacheDir(), "vsock.sock");
+            int vs = androidMode ? Gpu.nativeStartVsock(vsock.getAbsolutePath()) : -1;
+            if (androidMode && vs != 0) emit("vsock: failed: " + vs);
+
             List<String> cmd = new ArrayList<>();
             cmd.add(kernel.getAbsolutePath());
             if (androidMode) {
@@ -196,12 +201,20 @@ public final class Engine {
                 cmd.add("syscall_errors=60");
                 // Android reads ro.sf.lcd_density from this (the image copies it at early-init)
                 cmd.add("androidboot.lcd_density=" + ctx.getResources().getDisplayMetrics().densityDpi);
+                String[] e = edges;
+                if (e != null) cmd.add("androidboot.kernarium.edges=1/" + size.x + "x" + size.y + "/" + e[0]
+                        + "/-/" + e[1] + "/" + e[2] + "/" + e[3]);
+                // The app manages Android through adb on the private channel; nothing else can reach it
+                cmd.add("androidboot.kernarium.adb_auth=0");
+                cmd.add("androidboot.kernarium.adb_tcp=0");
+                if (vs == 0) cmd.add("virtio_uml.device=" + vsock.getAbsolutePath() + ":19");
             } else {
                 cmd.add("mem=1024M");
                 cmd.add("initrd=" + guest.getAbsolutePath());
                 cmd.add("rdinit=/init");
                 cmd.add("loglevel=8");
             }
+            cmd.add("ncpus=" + cpus());
             cmd.add("seccomp=on");
             cmd.add("stub_exe=" + stub.getAbsolutePath());
             cmd.add("uml_dir=" + umlDir.getAbsolutePath());
@@ -221,8 +234,15 @@ public final class Engine {
             // A guest reboot exits (code 99) instead of re-executing in place.
             pb.environment().put("UML_REBOOT_EXIT", "1");
             Process p = pb.start();
+            if (androidMode) VmService.start(ctx);
             synchronized (this) { proc = p; }
             startWatchdog(p);
+            if (androidMode && vs == 0) {
+                GuestLink l = new GuestLink(ctx, this::emit);
+                if (edges != null) l.setEdges(edgesBody(edges));
+                l.start();
+                link = l;
+            }
             try (BufferedReader r = new BufferedReader(new InputStreamReader(p.getInputStream()))) {
                 String line;
                 while ((line = r.readLine()) != null) {
@@ -236,6 +256,10 @@ public final class Engine {
             diag.add("The app could not start the kernel process: " + t.getMessage()
                     + ". Android may be blocking execution from the app's library folder.");
         }
+        GuestLink old = link;
+        link = null;
+        if (old != null) old.stop();
+        VmService.stop(ctx);
         String d = diagnose(code);
         emit("== kernel exited with code " + code + " ==");
         if (!d.isEmpty()) emit("== diagnosis ==\n" + d);
@@ -252,6 +276,27 @@ public final class Engine {
 
     /** Log lines from the native GPU backend. */
     @SuppressWarnings("unused")
+    private volatile String[] edges;
+    private volatile GuestLink link;
+
+    /** The shape of the screen the guest is shown on (UiUtil.edges); null leaves it as it was. */
+    public void setEdges(String[] e) {
+        if (e == null) return;
+        edges = e;
+        GuestLink l = link;
+        if (l != null) l.setEdges(edgesBody(e));
+    }
+
+    private static String edgesBody(String[] e) {
+        return "top=" + e[0] + " bottom=- rt=" + e[1] + " rb=" + e[2] + " pad=" + e[3];
+    }
+
+    /** The phone was folded shut or opened. */
+    public void folded(boolean closed) {
+        GuestLink l = link;
+        if (l != null) l.folded(closed);
+    }
+
     void onGpuLog(String line) {
         if (line.startsWith("scanout 0 -> blob")) drawing = true;
         if (line.startsWith("3D: ") || line.startsWith("3D disabled") || line.contains("3D disabled"))
@@ -277,6 +322,15 @@ public final class Engine {
         android.app.ActivityManager.MemoryInfo mi = new android.app.ActivityManager.MemoryInfo();
         am.getMemoryInfo(mi);
         return mi.totalMem >= (11L << 30) ? 4096 : 3072;
+    }
+
+    private volatile android.graphics.Point guestDisplay;
+    public android.graphics.Point guestSize() { return guestDisplay; }
+
+    /** Virtual CPUs: leave two of the phone's cores to the display and the GPU translator. */
+    private int cpus() {
+        int set = ctx.getSharedPreferences("sodioid", Context.MODE_PRIVATE).getInt("cpus", 0);
+        return set > 0 ? set : Math.max(1, Math.min(8, Runtime.getRuntime().availableProcessors() - 2));
     }
 
     private android.graphics.Point displaySize() {

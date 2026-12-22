@@ -55,6 +55,32 @@ public class MenuActivity extends Activity {
         label.run();
         mobile.setOnClickListener(v -> { store.setAllowMobileData(!store.allowMobileData()); label.run(); });
         l.addView(mobile);
+        android.widget.Button quiet = button("", null);
+        Runnable ql = () -> quiet.setText("Do Not Disturb while the VM is open: " + (!QuietMode.enabled(this) ? "off"
+                : QuietMode.allowed(this) ? "on" : "needs permission (tap)"));
+        ql.run();
+        quiet.setOnClickListener(v -> {
+            if (QuietMode.enabled(this) && QuietMode.allowed(this)) QuietMode.setEnabled(this, false);
+            else {
+                QuietMode.setEnabled(this, true);
+                if (!QuietMode.allowed(this))
+                    startActivity(new Intent(android.provider.Settings.ACTION_NOTIFICATION_POLICY_ACCESS_SETTINGS));
+            }
+            ql.run();
+        });
+        l.addView(quiet);
+        android.content.SharedPreferences pr = getSharedPreferences("sodioid", MODE_PRIVATE);
+        android.widget.Button cpus = button("", null);
+        Runnable cl = () -> cpus.setText("CPU cores: " + (pr.getInt("cpus", 0) == 0 ? "automatic" : pr.getInt("cpus", 0)) + " (applies on restart)");
+        cl.run();
+        cpus.setOnClickListener(v -> {
+            int[] steps = {0, 1, 2, 4, 6, 8};
+            int at = 0;
+            for (int i = 0; i < steps.length; i++) if (steps[i] == pr.getInt("cpus", 0)) at = i;
+            pr.edit().putInt("cpus", steps[(at + 1) % steps.length]).apply();
+            cl.run();
+        });
+        l.addView(cpus);
         if (store.installed() || store.dir.exists()) {
             l.addView(button("Delete LineageOS image (frees storage)", () -> {
                 if (engine.isRunning()) { Toast.makeText(this, "Stop the VM first", Toast.LENGTH_SHORT).show(); return; }
@@ -98,10 +124,13 @@ public class MenuActivity extends Activity {
         TextView soon = new TextView(this);
         soon.setTextColor(Color.rgb(0x9a, 0x8e, 0x82));
         soon.setPadding(0, 40, 0, 0);
-        soon.setText("Coming next: Android 17 guest, GPU acceleration, guest root (Magisk/KernelSU), "
-                + "optional Google Play, sensors.");
+        soon.setText("Coming next: internet, sound, guest root (Magisk/KernelSU), optional Google Play, sensors.\n"
+                + "The VM's files are in your Files app, under Sodioid.");
         l.addView(soon);
-        setContentView(l);
+        android.widget.ScrollView sv = new android.widget.ScrollView(this);
+        sv.setBackgroundColor(Color.rgb(0x1e, 0x17, 0x12));
+        sv.addView(l);
+        setContentView(sv);
         UiUtil.goFullscreen(this);
     }
 
