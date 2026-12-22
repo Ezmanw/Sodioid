@@ -1,9 +1,15 @@
 import socket,struct,subprocess,time,sys,os,hashlib
 def sh(c): return subprocess.run(c,shell=True,capture_output=True,text=True).stdout.strip()
-sh("ip link set lo up; ip link set eth0 up"); print("[net]",sh("ip -o link show eth0"))
+import fcntl
+def sa(a): return struct.pack("HH4s8x",2,0,socket.inet_aton(a))
+def ifr(n,op,data): fcntl.ioctl(k,op,struct.pack("16s24s",n,data))
+k=socket.socket(socket.AF_INET,socket.SOCK_DGRAM)
+for n in (b"lo",b"eth0"): ifr(n,0x8914,struct.pack("H",0x41))
+print("[net] eth0",open("/sys/class/net/eth0/address").read().strip())
 mac=bytes.fromhex(open("/sys/class/net/eth0/address").read().strip().replace(":",""))
 s=socket.socket(socket.AF_INET,socket.SOCK_DGRAM); s.setsockopt(1,socket.SO_BROADCAST,1); s.setsockopt(1,25,b"eth0\0"); s.settimeout(5)
-sh("ip addr add 10.0.2.15/24 dev eth0; ip route add default via 10.0.2.2")
+ifr(b"eth0",0x8916,sa("10.0.2.15")); ifr(b"eth0",0x891c,sa("255.255.255.0")); ifr(b"eth0",0x8914,struct.pack("H",0x41))
+fcntl.ioctl(k,0x890B,struct.pack("Q16s16s16sHhQQhPQHH",0,sa("0.0.0.0"),sa("10.0.2.2"),sa("0.0.0.0"),3,0,0,0,0,0,0,0,0).ljust(120,b"\0"))
 s.bind(("",68))
 def dhcp(t,extra=b""):
     p=struct.pack("!BBBBIHH4s4s4s4s16s64s128s",1,1,6,0,0x1234,0,0,b"\0"*4,b"\0"*4,b"\0"*4,b"\0"*4,mac+b"\0"*10,b"",b"")+b"\x63\x82\x53\x63"+bytes([53,1,t])+extra+b"\xff"

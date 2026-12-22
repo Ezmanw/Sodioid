@@ -180,8 +180,9 @@ final class GuestLink {
         if (now.equals("offline")) {
             c = "if [ \"$(settings get global wifi_on)\" != 0 ]; then cmd wifi set-wifi-enabled disabled; echo turned off; fi";
         } else {
-            // Only turn back on what this turned off, not what was switched off inside the guest
-            c = (p.getBoolean("guest_wifi_off", false) ? "cmd wifi set-wifi-enabled enabled; " : "")
+            // Only turn back on what this turned off, not what was switched off inside the guest. True to begin
+            // with: before there was a network card, Android gave up on Wi-Fi and stored it as off
+            c = (p.getBoolean("guest_wifi_off", true) ? "cmd wifi set-wifi-enabled enabled; " : "")
                     + "cmd netpolicy set metered-network VirtWifi " + (now.equals("metered") ? "true" : "false");
         }
         String r = run("network " + now, c);
@@ -189,6 +190,7 @@ final class GuestLink {
         if (!now.equals("offline")) p.edit().putBoolean("guest_wifi_off", false).apply();
         else if (r.contains("turned off")) p.edit().putBoolean("guest_wifi_off", true).apply();
         networkSent = now;
+        later(() -> run("Wi-Fi in the VM", "cmd wifi status | grep -E '^Wifi|Supplicant|connected' | cut -c1-160 | head -4 | tr '\\n' '|'"), 25000);
     }
 
     /** Closing the flip locks the guest; opening it wakes it. */

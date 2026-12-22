@@ -11,6 +11,9 @@ case $T in
  smp) /home/user/work/x86/smptest 3 ;;
  vs) python3 -I /home/user/work/x86/vsecho.py ;;
  net) python3 -I /home/user/work/x86/nettest.py ;;
+ bpf) /home/user/work/x86/bpftest ;;
+ wifi) python3 -I /home/user/work/x86/wifitest.py ;;
+ bpfs) (for i in 1 2 3; do (for r in 1 2 3 4 5 6; do /home/user/work/x86/bpftest; sleep .5; done) & done; wait) | grep -E "failed: |FAIL|PASS" | sort | uniq -c | sort -rn | head -12 ;;
  ev) python3 -I /home/user/work/x86/evtest.py ;;
 esac
 echo "[guest] done $T"; echo o > /proc/sysrq-trigger; sleep 5
