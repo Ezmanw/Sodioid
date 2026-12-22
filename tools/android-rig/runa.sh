@@ -5,7 +5,7 @@ cd /home/user/work/x86; I=/home/user/work/cf/x86_64; O=/tmp/claude-0/s/659739110
 export SODIOID_EGL_LIB=libEGL.so.1 LIBGL_ALWAYS_SOFTWARE=1
 timeout $3 ./$1 $O/g.sock 720 1280 $O > $O/gpu.log 2>&1 & G=$!
 for i in $(seq 50); do [ -S $O/g.sock ] && break; sleep .1; done
-env -u LIBGL_ALWAYS_SOFTWARE TMPDIR=/dev/shm timeout $3 ../umlx/linux mem=5G ubd0r=$I/system.disk ubd1=$O/data.disk initrd=$I/ramdisk.img init=/init \
+env -u LIBGL_ALWAYS_SOFTWARE TMPDIR=/dev/shm timeout -k 3 $3 ../umlx/linux mem=5G ubd0r=$I/system.disk ubd1=$O/data.disk initrd=$I/ramdisk.img init=/init \
  androidboot.hardware=cutf_cvm androidboot.fstab_suffix=uml androidboot.force_normal_boot=1 androidboot.boot_devices=uml-blkdev.0,uml-blkdev.1 \
  androidboot.slot_suffix=_a androidboot.selinux=${SEL:-permissive} androidboot.serialconsole=0 androidboot.hypervisor.vm.supported=0 androidboot.hypervisor.protected_vm.supported=0 \
  androidboot.vendor.apex.com.android.hardware.graphics.composer=com.android.hardware.graphics.composer.drm_hwcomposer \

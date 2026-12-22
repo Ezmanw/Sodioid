@@ -137,9 +137,16 @@ public final class Engine {
     }
 
     public void stop() {
-        Process p;
+        final Process p;
         synchronized (this) { p = proc; }
-        if (p != null) p.destroy();
+        if (p == null) return;
+        p.destroy();
+        // Asked to end while its devices go away, the kernel can get stuck complaining for ever
+        new Thread(() -> {
+            try { Thread.sleep(2000); } catch (InterruptedException ignored) { }
+            long pid = pidOf(p);
+            if (p.isAlive() && pid > 0) android.os.Process.killProcess((int) pid);
+        }, "sodioid-stop").start();
     }
 
     private void run() {

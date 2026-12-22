@@ -7163,10 +7163,10 @@ index 0bc10cd4c..66b0b0ea8 100644
  }
 diff --git a/arch/um/os-Linux/smp.c b/arch/um/os-Linux/smp.c
 new file mode 100644
-index 000000000..20607fd86
+index 000000000..e375260c9
 --- /dev/null
 +++ b/arch/um/os-Linux/smp.c
-@@ -0,0 +1,142 @@
+@@ -0,0 +1,149 @@
 +// SPDX-License-Identifier: GPL-2.0
 +/*
 + * Copyright (C) 2025 Ant Group
@@ -7263,8 +7263,15 @@ index 000000000..20607fd86
 +
 +int os_send_ipi(int cpu, int vector)
 +{
-+	if (__atomic_fetch_or(&ipi_pending[cpu], 1UL << vector, __ATOMIC_SEQ_CST))
-+		return 0;	/* a signal is on its way */
++	unsigned long bit = 1UL << vector;
++	unsigned long old = __atomic_fetch_or(&ipi_pending[cpu], bit, __ATOMIC_SEQ_CST);
++
++	/*
++	 * Anything pending means a signal is on its way, but its sender may lose
++	 * its CPU before sending it. A CPU interrupting itself expects it now.
++	 */
++	if ((old & bit) || (old && cpu != __curr_cpu))
++		return 0;
 +	if (!cpu_threads[cpu])
 +		return 0;	/* early boot: os_init_smp() sends it */
 +	return pthread_kill(cpu_threads[cpu], IPI_SIGNAL);
