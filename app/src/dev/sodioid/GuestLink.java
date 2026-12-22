@@ -4,6 +4,9 @@ import android.content.BroadcastReceiver;
 import android.content.Context;
 import android.content.Intent;
 import android.content.IntentFilter;
+import android.net.ConnectivityManager;
+import android.net.Network;
+import android.net.NetworkCapabilities;
 import android.os.BatteryManager;
 
 import java.io.IOException;
@@ -41,6 +44,8 @@ final class GuestLink {
 
     void stop() {
         stopped = true;
+        try { ctx.getSystemService(ConnectivityManager.class).unregisterNetworkCallback(network); }
+        catch (IllegalArgumentException ignored) { }
         try { ctx.unregisterReceiver(battery); } catch (IllegalArgumentException ignored) { }
         work.shutdownNow();
     }
@@ -62,12 +67,13 @@ final class GuestLink {
         if (stopped) return;
         booted = true;
         log.line("link: connected to Android in the VM");
-        // The phone decides when the screen sleeps
-        run("screen always on", "settings put system screen_off_timeout 2147483647; settings put global stay_on_while_plugged_in 15");
-        run("crashes while starting", "logcat -b crash -d | grep -E 'FATAL|Caused by|^.{0,60}: \\*\\*\\*' | cut -c1-400 | head -20");
-        sendEdges();
         Intent now = ctx.registerReceiver(battery, new IntentFilter(Intent.ACTION_BATTERY_CHANGED));
         if (now != null) sendBattery(now);
+        watchNetwork();
+        // The phone decides when the screen sleeps
+        run("screen always on", "settings put system screen_off_timeout 2147483647; settings put global stay_on_while_plugged_in 15");
+        sendEdges();
+        run("crashes while starting", "logcat -b crash -d | grep -E 'FATAL|Caused by|Abort message' | cut -c1-400 | head -20 | tr '\\n' '|'");
     }
 
     private String run(String what, String command) {
@@ -93,18 +99,37 @@ final class GuestLink {
     private void sendEdges() {
         String e = edges;
         if (e == null || e.equals(edgesSent)) return;
-        String prefix = "v=1 n=" + id + " g=" + edgesGeneration++ + " ";
-        String r = run("screen shape " + e, "settings put global kernarium_display_edges '" + prefix + "m=a " + e + "'; "
-                + "i=0; while [ $i -lt 100 ]; do s=$(getprop sys.kernarium.edges.state); case \"$s\" in *s=pending) ;; '"
-                + prefix + "'*) echo \"$s\"; exit;; esac; i=$((i+1)); sleep 0.2; done; echo \"no answer: $s\"");
-        if (r == null) return;
-        if (r.contains("s=error") && edgesTries++ < 3) {    // the guest is still busy starting
-            sleep(5000);
-            if (!stopped) sendEdges();
+        // Android puts the boot line's shape in force itself. Asking for the same shape again only has it
+        // checked, and on a busy guest a failed check takes it away.
+        if (edgesSent == null && edgesTries == 0) {
+            String boot = run("screen shape at boot", "getprop sys.kernarium.edges.boot");
+            if (boot != null && boot.startsWith("applied")) { edgesSent = e; return; }
+            // It skips that after a crash while starting: ask later, when the guest has calmed down
+            edgesTries = 1;
+            later(this::sendEdges, 45000);
             return;
         }
-        edgesTries = 0;
-        edgesSent = e;
+        String prefix = "v=1 n=" + id + " g=" + edgesGeneration++ + " ";
+        // A shape that failed its check is refused from then on; a corner one pixel rounder is another shape
+        String body = edgesTries < 2 ? e : e.replaceAll("rt=(\\d+)", "rt=" + (rounded(e) + edgesTries - 1));
+        run("screen shape " + body, "settings put global kernarium_display_edges '" + prefix + "m=a " + body + "'");
+        later(() -> {
+            String r = run("screen shape answer", "getprop sys.kernarium.edges.state");
+            if (r != null && r.startsWith(prefix) && r.contains("s=applied")) { edgesTries = 1; edgesSent = e; }
+            else if (edgesTries++ < 4) later(this::sendEdges, 30000);
+        }, 20000);
+    }
+
+    private static int rounded(String e) {
+        java.util.regex.Matcher m = java.util.regex.Pattern.compile("rt=(\\d+)").matcher(e);
+        return m.find() ? Integer.parseInt(m.group(1)) : 0;
+    }
+
+    /** Nothing waits on the worker: the battery and network go first whatever the guest is doing. */
+    private void later(Runnable r, long ms) {
+        new android.os.Handler(android.os.Looper.getMainLooper()).postDelayed(() -> {
+            try { work.execute(r); } catch (java.util.concurrent.RejectedExecutionException stop) { }
+        }, ms);
     }
 
     private void sendBattery(Intent i) {
@@ -121,6 +146,49 @@ final class GuestLink {
                 + ";set present 1";
         if (s.equals(batterySent)) return;
         if (run("battery", "dumpsys battery " + s.replace(";", "; dumpsys battery ")) != null) batterySent = s;
+    }
+
+    /** The guest's Wi-Fi is the phone's connection: off when the phone is offline, metered when it is. */
+    private String networkSent;
+    private volatile String networkNow;
+    private final ConnectivityManager.NetworkCallback network = new ConnectivityManager.NetworkCallback() {
+        @Override public void onCapabilitiesChanged(Network n, NetworkCapabilities c) {
+            networkIs(c.hasCapability(NetworkCapabilities.NET_CAPABILITY_NOT_METERED) ? "free" : "metered");
+        }
+        @Override public void onLost(Network n) { networkIs("offline"); }
+    };
+
+    private void watchNetwork() {
+        ConnectivityManager cm = ctx.getSystemService(ConnectivityManager.class);
+        if (cm.getActiveNetwork() == null) networkIs("offline");
+        cm.registerDefaultNetworkCallback(network);
+    }
+
+    private void networkIs(String now) {
+        if (now.equals(networkNow) || stopped) return;
+        networkNow = now;
+        try { work.execute(this::sendNetwork); } catch (java.util.concurrent.RejectedExecutionException ignored) { }
+    }
+
+    private void sendNetwork() {
+        String now = networkNow;
+        if (now.equals(networkSent)) return;
+        // Moving between Wi-Fi and mobile data goes through a moment of "offline"
+        if (now.equals("offline")) { sleep(4000); if (!now.equals(networkNow)) return; }
+        android.content.SharedPreferences p = ctx.getSharedPreferences("sodioid", Context.MODE_PRIVATE);
+        String c;
+        if (now.equals("offline")) {
+            c = "if [ \"$(settings get global wifi_on)\" != 0 ]; then cmd wifi set-wifi-enabled disabled; echo turned off; fi";
+        } else {
+            // Only turn back on what this turned off, not what was switched off inside the guest
+            c = (p.getBoolean("guest_wifi_off", false) ? "cmd wifi set-wifi-enabled enabled; " : "")
+                    + "cmd netpolicy set metered-network VirtWifi " + (now.equals("metered") ? "true" : "false");
+        }
+        String r = run("network " + now, c);
+        if (r == null) return;
+        if (!now.equals("offline")) p.edit().putBoolean("guest_wifi_off", false).apply();
+        else if (r.contains("turned off")) p.edit().putBoolean("guest_wifi_off", true).apply();
+        networkSent = now;
     }
 
     /** Closing the flip locks the guest; opening it wakes it. */

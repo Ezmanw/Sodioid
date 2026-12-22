@@ -63,6 +63,10 @@ public final class Engine {
             sb.append("== diagnosis so far ==\n");
             for (String d : diag) sb.append("- ").append(d).append('\n');
         }
+        StringBuilder link = new StringBuilder();
+        for (String line : all.split("\n")) if (line.startsWith("link: ") && link.length() < 12000)
+            link.append(line, 0, Math.min(line.length(), 3000)).append('\n');
+        if (link.length() > 0) sb.append("== what Android answered ==\n").append(link);
         all = squeeze(all);
         final int tail = 24000;
         String end = all.length() > tail ? all.substring(all.length() - tail) : all;
@@ -111,11 +115,15 @@ public final class Engine {
     /** Android's own frames (not the kernel's console) are on the screen. */
     private volatile boolean drawing;
     public boolean guestDrawing() { return drawing; }
+    private volatile boolean booted;
+    /** Android said it finished starting. */
+    public boolean guestBooted() { return booted; }
 
     public synchronized void start(boolean bootAndroid) {
         if (running) return;
         androidMode = bootAndroid;
         drawing = false;
+        booted = false;
         log.setLength(0);
         diag.clear();
         gpuCtxSeen = false;
@@ -187,6 +195,10 @@ public final class Engine {
             int vs = androidMode ? Gpu.nativeStartVsock(vsock.getAbsolutePath()) : -1;
             if (androidMode && vs != 0) emit("vsock: failed: " + vs);
 
+            File netSock = new File(ctx.getCacheDir(), "net.sock");
+            int net = androidMode ? Gpu.nativeStartNet(netSock.getAbsolutePath()) : -1;
+            if (androidMode && net != 0) emit("net: failed: " + net);
+
             List<String> cmd = new ArrayList<>();
             cmd.add(kernel.getAbsolutePath());
             if (androidMode) {
@@ -226,6 +238,7 @@ public final class Engine {
                 cmd.add("virtio_uml.device=" + keySock.getAbsolutePath() + ":18");
             }
             if (vs == 0) cmd.add("virtio_uml.device=" + vsock.getAbsolutePath() + ":19");
+            if (net == 0) cmd.add("virtio_uml.device=" + netSock.getAbsolutePath() + ":1");
             cmd.add("earlyprintk");
             emit("$ " + String.join(" ", cmd));
 
@@ -384,7 +397,10 @@ public final class Engine {
         else if (l.contains("init: starting service 'surfaceflinger'"))
             note("Android started SurfaceFlinger (the display system).");
         else if (l.contains("sys.boot_completed=1"))
+        {
+            booted = true;
             note("Android FINISHED BOOTING (sys.boot_completed=1).");
+        }
         else if (l.contains("[gpu] Mesa") || l.contains("[gpu] EGL init failed") || l.contains("[gpu] last run:") || l.contains("[gpu] GL as libepoxy"))
             note("GPU: " + l.substring(l.indexOf("[gpu]") + 6).trim());
         else if (l.contains("[gpu] virgl:") && l.contains("context error reported"))

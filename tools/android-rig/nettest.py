@@ -1,0 +1,44 @@
+import socket,struct,subprocess,time,sys,os,hashlib
+def sh(c): return subprocess.run(c,shell=True,capture_output=True,text=True).stdout.strip()
+sh("ip link set lo up; ip link set eth0 up"); print("[net]",sh("ip -o link show eth0"))
+mac=bytes.fromhex(open("/sys/class/net/eth0/address").read().strip().replace(":",""))
+s=socket.socket(socket.AF_INET,socket.SOCK_DGRAM); s.setsockopt(1,socket.SO_BROADCAST,1); s.setsockopt(1,25,b"eth0\0"); s.settimeout(5)
+sh("ip addr add 10.0.2.15/24 dev eth0; ip route add default via 10.0.2.2")
+s.bind(("",68))
+def dhcp(t,extra=b""):
+    p=struct.pack("!BBBBIHH4s4s4s4s16s64s128s",1,1,6,0,0x1234,0,0,b"\0"*4,b"\0"*4,b"\0"*4,b"\0"*4,mac+b"\0"*10,b"",b"")+b"\x63\x82\x53\x63"+bytes([53,1,t])+extra+b"\xff"
+    s.sendto(p.ljust(300,b"\0"),("255.255.255.255",67)); r=s.recv(1500); o=r[240:]; d={}; i=0
+    while o[i]!=255:
+        if o[i]==0: i+=1; continue
+        d[o[i]]=o[i+2:i+2+o[i+1]]; i+=2+o[i+1]
+    return socket.inet_ntoa(r[16:20]),d
+ip,d=dhcp(1); print("[net] offer",ip,d[53]==b"\2")
+ip,d=dhcp(3,bytes([50,4,10,0,2,15])); print("[net] ack",ip,d[53]==b"\5","dns",socket.inet_ntoa(d[6][:4]) if 6 in d else None)
+def dns(name,tcp=False):
+    q=struct.pack("!HHHHHH",7,0x100,1,0,0,0)+b"".join(bytes([len(x)])+x.encode() for x in name.split("."))+b"\0\0\1\0\1"
+    u=socket.socket(socket.AF_INET,socket.SOCK_DGRAM); u.settimeout(8); u.sendto(q,("10.0.2.3",53)); r=u.recv(2000); return r[:2]==q[:2],r[3]&15,struct.unpack("!H",r[6:8])[0]
+H=sh("sed 's/.*nethost=\\([0-9.]*\\).*/\\1/' /proc/cmdline")
+for n in ("good.test","missing.test"):
+    try: print("[net] dns",n,dns(n))
+    except Exception as e: print("[net] dns",n,e)
+def get(n):
+    c=socket.create_connection((H,18080),10); c.sendall(b"D%d\n"%n); h=hashlib.md5(); t=0
+    while True:
+        b=c.recv(1<<16)
+        if not b: break
+        h.update(b); t+=len(b)
+    return t,h.hexdigest()
+def put(n):
+    c=socket.create_connection((H,18080),10); d=os.urandom(1<<20); h=hashlib.md5(); c.sendall(b"U%d\n"%n)
+    for _ in range(n>>20): c.sendall(d); h.update(d)
+    return c.makefile().readline().strip()==h.hexdigest()
+z=hashlib.md5(bytes(range(256))*(64<<12)).hexdigest()
+t=time.time(); n,m=get(64<<20); print("[net] down 64M ok",n==64<<20 and m==z,"%.0f MB/s"%(64/(time.time()-t)))
+t=time.time(); print("[net] up 32M ok",put(32<<20),"%.0f MB/s"%(32/(time.time()-t)))
+import concurrent.futures as f
+z1=hashlib.md5(bytes(range(256))*4096).hexdigest()
+with f.ThreadPoolExecutor(40) as p: r=list(p.map(lambda i:get(1<<20),range(200)))
+print("[net] 200 downloads, 40 at once ok",all(x==(1<<20,z1) for x in r))
+for h,pt in ((H,1),("10.0.2.2",18081)):
+    try: socket.create_connection((h,pt),5); print("[net] REACHED",h,pt)
+    except OSError as e: print("[net] refused as it should",h,pt,e)

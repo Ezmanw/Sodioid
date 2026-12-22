@@ -29,6 +29,8 @@ final class Gpu {
 
     /** The private channel to services inside the guest (virtio id 19); 0 or -errno. */
     static native int nativeStartVsock(String socket);
+    /** The guest's network card (virtio id 1); 0 or -errno. */
+    static native int nativeStartNet(String socket);
     /** A stream socket to a port in the guest, or -1 if the guest isn't up. */
     static native int nativeVsockConnect(int port);
 }

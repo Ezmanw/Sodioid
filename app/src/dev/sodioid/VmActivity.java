@@ -22,7 +22,8 @@ public class VmActivity extends Activity implements Engine.Listener {
     private TextView console;
     private TextView status;
     private ScrollView scroll;
-    private TextView splash;
+    private TextView splash, logs;
+    private boolean logsOpen;
     private Engine engine;
     private boolean crashScreen;
     private android.widget.LinearLayout setup;
@@ -102,6 +103,22 @@ public class VmActivity extends Activity implements Engine.Listener {
         splash.setBackgroundColor(Color.BLACK);
         splash.setText("Starting LineageOS…");
         root.addView(splash, new FrameLayout.LayoutParams(-1, -1));
+        // While Android starts, its log is one tap away; once it is up there is nothing but the guest.
+        logs = new TextView(this);
+        logs.setText("Logs");
+        logs.setTextSize(13);
+        logs.setTextColor(Color.rgb(0x9a, 0x94, 0x8c));
+        logs.setPadding(48, 28, 48, 28);
+        android.graphics.drawable.GradientDrawable pill = new android.graphics.drawable.GradientDrawable();
+        pill.setCornerRadius(80);
+        pill.setColor(Color.argb(0xc0, 0x22, 0x1e, 0x1a));
+        logs.setBackground(pill);
+        logs.setOnClickListener(v -> { logsOpen = !logsOpen; showGuest(); scrollToEnd(); });
+        logs.setVisibility(android.view.View.GONE);
+        FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(-2, -2,
+                android.view.Gravity.BOTTOM | android.view.Gravity.CENTER_HORIZONTAL);
+        lp.bottomMargin = 120;
+        root.addView(logs, lp);
         // First run: set up the LineageOS image (Wi-Fi download) or run the self-test.
         setup = new android.widget.LinearLayout(this);
         setup.setOrientation(android.widget.LinearLayout.VERTICAL);
@@ -254,7 +271,8 @@ public class VmActivity extends Activity implements Engine.Listener {
             CharSequence t = console.getText();
             if (t.length() > 40000) console.setText(t.subSequence(t.length() - 20000, t.length()));
             if (line.startsWith("[guest]")) status.setText(line);
-            if (splash.getVisibility() == android.view.View.VISIBLE && engine.guestDrawing()) showGuest();
+            if (splash.getVisibility() == android.view.View.VISIBLE && engine.guestDrawing()
+                    || logs.getVisibility() == android.view.View.VISIBLE && engine.guestBooted()) showGuest();
             scrollToEnd();
         });
     }
@@ -268,7 +286,13 @@ public class VmActivity extends Activity implements Engine.Listener {
     private void showGuest() {
         boolean guest = engine.isAndroid();
         boolean drawing = engine.guestDrawing();
-        scroll.setVisibility(guest ? android.view.View.GONE : android.view.View.VISIBLE);
+        boolean starting = guest && !engine.guestBooted();
+        if (!starting) logsOpen = false;
+        logs.setVisibility(starting ? android.view.View.VISIBLE : android.view.View.GONE);
+        logs.setText(logsOpen ? "Hide logs" : "Logs");
+        scroll.bringToFront();
+        logs.bringToFront();
+        scroll.setVisibility(guest && !logsOpen ? android.view.View.GONE : android.view.View.VISIBLE);
         status.setVisibility(guest ? android.view.View.GONE : android.view.View.VISIBLE);
         splash.setVisibility(guest && !drawing ? android.view.View.VISIBLE : android.view.View.GONE);
         // The guest is meant to stay on for as long as it is in front.
@@ -306,7 +330,34 @@ public class VmActivity extends Activity implements Engine.Listener {
         Gpu.nativeKey(Gpu.KEY_BACK, false);
     }
 
+    /** So do the volume keys once Android is on screen. */
+    private static int volumeKey(int code) {
+        return code == android.view.KeyEvent.KEYCODE_VOLUME_UP ? Gpu.KEY_VOLUMEUP
+                : code == android.view.KeyEvent.KEYCODE_VOLUME_DOWN ? Gpu.KEY_VOLUMEDOWN : 0;
+    }
+
+    private boolean guestInFront() {
+        return !crashScreen && engine != null && engine.isRunning() && engine.isAndroid() && engine.guestDrawing();
+    }
+
+    @Override
+    public boolean onKeyDown(int code, android.view.KeyEvent e) {
+        int k = volumeKey(code);
+        if (k == 0 || !guestInFront()) return super.onKeyDown(code, e);
+        if (e.getRepeatCount() == 0) Gpu.nativeKey(k, true);    // the guest repeats held keys itself
+        return true;
+    }
+
+    @Override
+    public boolean onKeyUp(int code, android.view.KeyEvent e) {
+        int k = volumeKey(code);
+        if (k == 0 || !guestInFront()) return super.onKeyUp(code, e);
+        Gpu.nativeKey(k, false);
+        return true;
+    }
+
     private void showExit(Integer code) {
+        logs.setVisibility(android.view.View.GONE);
         splash.setVisibility(android.view.View.GONE);
         status.setVisibility(android.view.View.VISIBLE);
         getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
