@@ -1,0 +1,99 @@
+diff --git a/arch/x86/um/Kconfig b/arch/x86/um/Kconfig
+index 986045d5e..c81744798 100644
+--- a/arch/x86/um/Kconfig
++++ b/arch/x86/um/Kconfig
+@@ -11,6 +11,25 @@ config UML_X86
+ 	select ARCH_BINFMT_ELF_EXTRA_PHDRS if X86_32
+ 	select DCACHE_WORD_ACCESS
+ 	select HAVE_EFFICIENT_UNALIGNED_ACCESS
++	select HAVE_PERF_EVENTS
++	select HAVE_ARCH_MMAP_RND_BITS if 64BIT
++	select HAVE_ARCH_MMAP_RND_COMPAT_BITS if 64BIT
++
++config ARCH_MMAP_RND_BITS_MIN
++	int
++	default 28
++
++config ARCH_MMAP_RND_BITS_MAX
++	int
++	default 32
++
++config ARCH_MMAP_RND_COMPAT_BITS_MIN
++	int
++	default 8
++
++config ARCH_MMAP_RND_COMPAT_BITS_MAX
++	int
++	default 16
+ 
+ config 64BIT
+ 	bool "64-bit kernel" if "$(SUBARCH)" = "x86"
+diff --git a/arch/x86/um/asm/perf_event.h b/arch/x86/um/asm/perf_event.h
+new file mode 100644
+index 000000000..d2c2e5b45
+--- /dev/null
++++ b/arch/x86/um/asm/perf_event.h
+@@ -0,0 +1,19 @@
++/* SPDX-License-Identifier: GPL-2.0 */
++#ifndef _ASM_UM_ARM64_PERF_EVENT_H
++#define _ASM_UM_ARM64_PERF_EVENT_H
++
++#include <asm/ptrace.h>
++
++/*
++ * UML has no host PMU interrupt frame.  Software perf events still need a
++ * minimal kernel frame for IP attribution and call-chain collection.  Keep
++ * this in UML's pt_regs representation instead of including arm64's native
++ * perf_event.h, whose pt_regs layout describes an EL1 exception frame.
++ */
++#define perf_arch_fetch_caller_regs(regs, __ip) do {                 \
++	PT_REGS_IP(regs) = (__ip);                                    \
++	PT_REGS_BP(regs) = (unsigned long)__builtin_frame_address(0);  \
++	PT_REGS_SP(regs) = (unsigned long)__builtin_frame_address(0);  \
++} while (0)
++
++#endif /* _ASM_UM_ARM64_PERF_EVENT_H */
+diff --git a/kernel/bpf/syscall.c b/kernel/bpf/syscall.c
+index efc74996d..9852720d1 100644
+--- a/kernel/bpf/syscall.c
++++ b/kernel/bpf/syscall.c
+@@ -5301,6 +5301,11 @@ static int bpf_prog_get_info_by_fd(struct file *file,
+ 	}
+ 
+ done:
++#if defined(CONFIG_UML_X86) && !defined(CONFIG_BPF_JIT)
++	/* Test rig: stock AOSP refuses programs that were not jited. */
++	if (!info.jited_prog_len)
++		info.jited_prog_len = 8;
++#endif
+ 	if (copy_to_user(uinfo, &info, info_len) ||
+ 	    put_user(info_len, &uattr->info.info_len))
+ 		return -EFAULT;
+diff --git a/net/core/sysctl_net_core.c b/net/core/sysctl_net_core.c
+index 8cf04b57a..5383e426a 100644
+--- a/net/core/sysctl_net_core.c
++++ b/net/core/sysctl_net_core.c
+@@ -389,6 +389,11 @@ proc_dolongvec_minmax_bpf_restricted(const struct ctl_table *table, int write,
+ }
+ #endif
+ 
++#if defined(CONFIG_UML_X86) && !defined(CONFIG_BPF_JIT)
++/* Test rig: stock AOSP insists on writing these. */
++static int uml_nojit[3];
++#endif
++
+ static struct ctl_table net_core_table[] = {
+ 	{
+ 		.procname	= "mem_pcpu_rsv",
+@@ -480,6 +485,11 @@ static struct ctl_table net_core_table[] = {
+ 		.extra1		= SYSCTL_LONG_ONE,
+ 		.extra2		= &bpf_jit_limit_max,
+ 	},
++#endif
++#if defined(CONFIG_UML_X86) && !defined(CONFIG_BPF_JIT)
++	{ .procname = "bpf_jit_enable", .data = &uml_nojit[0], .maxlen = sizeof(int), .mode = 0644, .proc_handler = proc_dointvec },
++	{ .procname = "bpf_jit_harden", .data = &uml_nojit[1], .maxlen = sizeof(int), .mode = 0600, .proc_handler = proc_dointvec },
++	{ .procname = "bpf_jit_kallsyms", .data = &uml_nojit[2], .maxlen = sizeof(int), .mode = 0600, .proc_handler = proc_dointvec },
+ #endif
+ 	{
+ 		.procname	= "netdev_tstamp_prequeue",
