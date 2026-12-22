@@ -72,7 +72,13 @@ final class GuestLink {
         watchNetwork();
         // The phone decides when the screen sleeps
         run("screen always on", "settings put system screen_off_timeout 2147483647; settings put global stay_on_while_plugged_in 15");
+        // Blurring the whole screen behind the shade every frame is the most expensive thing the guest draws. Once:
+        // it can be switched back on in the guest's developer options
+        android.content.SharedPreferences p = ctx.getSharedPreferences("sodioid", Context.MODE_PRIVATE);
+        if (!p.getBoolean("guest_blur_off", false) && run("blur off", "settings put global disable_window_blurs 1") != null)
+            p.edit().putBoolean("guest_blur_off", true).apply();
         sendEdges();
+        later(() -> run("screen layers", "dumpsys SurfaceFlinger | grep -iE 'ScreenDecor|NavigationBar|StatusBar|cached set|layer caching|blur' | sort | uniq -c | sort -rn | cut -c1-170 | head -24 | tr '\\n' '|'"), 60000);
         run("crashes while starting", "logcat -b crash -d | grep -E 'FATAL|Caused by|Abort message' | cut -c1-400 | head -20 | tr '\\n' '|'");
     }
 
